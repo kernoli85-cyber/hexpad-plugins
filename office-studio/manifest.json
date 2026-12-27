@@ -1,0 +1,17 @@
+{
+  "id": "office-studio",
+  "name": "Office Studio (.xlsx / .docx)",
+  "version": "2.3.0",
+  "kind": "native",
+  "mode": "tab",
+  "category": "Documents",
+  "icon": "📄",
+  "description": "Open, edit & save Excel (.xlsx) multi-sheet workbooks and Word (.docx) documents natively in HexPad tabs.",
+  "extensions": [
+    "xlsx",
+    "docx"
+  ],
+  "entry": "plugin.js",
+  "helper": "hexpad-plugin-office.exe",
+  "author": "HexPad Official"
+}

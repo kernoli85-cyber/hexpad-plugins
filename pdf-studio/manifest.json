@@ -1,0 +1,16 @@
+{
+  "id": "pdf-studio",
+  "name": "PDF Studio (.pdf)",
+  "version": "2.3.0",
+  "kind": "native",
+  "mode": "tab",
+  "category": "Documents",
+  "icon": "📕",
+  "description": "Inspect PDF metadata, search & extract text page-by-page in a native split tab, or export tabs to PDF.",
+  "extensions": [
+    "pdf"
+  ],
+  "entry": "plugin.js",
+  "helper": "hexpad-plugin-pdf.exe",
+  "author": "HexPad Official"
+}

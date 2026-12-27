@@ -1,0 +1,17 @@
+{
+  "id": "markdown-toc",
+  "name": "Markdown Live-TOC & Diagrams",
+  "version": "2.3.0",
+  "kind": "js",
+  "mode": "dock",
+  "category": "Writing",
+  "icon": "📑",
+  "description": "Live clickable heading outline, word/reading-time stats, and offline Mermaid flowchart/sequence SVG preview.",
+  "extensions": [
+    "md",
+    "markdown"
+  ],
+  "entry": "plugin.js",
+  "helper": null,
+  "author": "HexPad Official"
+}

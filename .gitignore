@@ -1,0 +1,30 @@
+# Rust build output
+native-helpers/target/
+target/
+
+# Compiled native helpers (build them from native-helpers/)
+*.exe
+*.dll
+*.pdb
+hexpad-plugin-office
+hexpad-plugin-pdf
+hexpad-plugin-ocr
+hexpad-plugin-sqlite
+hexpad-plugin-archive
+hexpad-plugin-http
+
+# Packaged plugin bundles (build artifacts)
+*.hexpad-plugin
+dist/
+
+# Node
+node_modules/
+
+# Logs
+*.log
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

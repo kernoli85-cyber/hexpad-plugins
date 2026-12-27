@@ -1,0 +1,14 @@
+{
+  "id": "regex-lab",
+  "name": "Regex Lab",
+  "version": "2.3.0",
+  "kind": "js",
+  "mode": "dock",
+  "category": "Developer",
+  "icon": "🔎",
+  "description": "Interactive live regular expression tester, match inspector & replace preview docked beside your editor.",
+  "extensions": [],
+  "entry": "plugin.js",
+  "helper": null,
+  "author": "HexPad Official"
+}

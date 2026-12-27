@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "office",
+    "pdf",
+    "ocr",
+    "sqlite",
+    "archive",
+    "http",
+]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "z"
+panic = "abort"
+strip = true

@@ -1,0 +1,14 @@
+{
+  "id": "local-ocr",
+  "name": "Local Offline OCR",
+  "version": "2.3.0",
+  "kind": "native",
+  "mode": "dock",
+  "category": "Documents",
+  "icon": "👁",
+  "description": "100% offline neural OCR (ocrs + rten) for PNG/JPG/WebP/BMP images and clipboard screenshots.",
+  "extensions": [],
+  "entry": "plugin.js",
+  "helper": "hexpad-plugin-ocr.exe",
+  "author": "HexPad Official"
+}

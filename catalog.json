@@ -1,0 +1,191 @@
+[
+  {
+    "id": "regex-lab",
+    "name": "Regex Lab",
+    "version": "2.3.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Developer",
+    "icon": "🔎",
+    "description": "Interactive live regular expression tester, match inspector & replace preview docked beside your editor.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 4
+  },
+  {
+    "id": "format-converter",
+    "name": "Format Converter",
+    "version": "2.3.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Data",
+    "icon": "⇄",
+    "description": "Convert JSON, YAML, TOML, INI, XML, Base64 & URL-encoded payloads offline right from a docked panel.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 5
+  },
+  {
+    "id": "csv-tools",
+    "name": "CSV Power-Tools",
+    "version": "2.3.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Data",
+    "icon": "▦",
+    "description": "Inspect CSV columns, filter rows, sort, deduplicate, transpose and convert CSV to Markdown or JSON.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 5
+  },
+  {
+    "id": "text-toolbox",
+    "name": "Text Toolbox",
+    "version": "2.3.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Text",
+    "icon": "✂",
+    "description": "One-click text transforms: sort/dedupe lines, case conversions, UUID generator, JWT decoder & line stats.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 4
+  },
+  {
+    "id": "markdown-toc",
+    "name": "Markdown Live-TOC & Diagrams",
+    "version": "2.3.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Writing",
+    "icon": "📑",
+    "description": "Live clickable heading outline, word/reading-time stats, and offline Mermaid flowchart/sequence SVG preview.",
+    "extensions": [
+      "md",
+      "markdown"
+    ],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 8
+  },
+  {
+    "id": "hex-templates",
+    "name": "Hex Structure Templates",
+    "version": "2.3.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Binary",
+    "icon": "🧬",
+    "description": "Auto-detects PNG, ZIP, PDF, SQLite, ELF, PE, GIF & JPEG binary headers and highlights clicked fields in Hex View.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 8
+  },
+  {
+    "id": "office-studio",
+    "name": "Office Studio (.xlsx / .docx)",
+    "version": "2.3.0",
+    "kind": "native",
+    "mode": "tab",
+    "category": "Documents",
+    "icon": "📄",
+    "description": "Open, edit & save Excel (.xlsx) multi-sheet workbooks and Word (.docx) documents natively in HexPad tabs.",
+    "extensions": [
+      "xlsx",
+      "docx"
+    ],
+    "entry": "plugin.js",
+    "helper": "hexpad-plugin-office.exe",
+    "size_kb": 950
+  },
+  {
+    "id": "pdf-studio",
+    "name": "PDF Studio (.pdf)",
+    "version": "2.3.0",
+    "kind": "native",
+    "mode": "tab",
+    "category": "Documents",
+    "icon": "📕",
+    "description": "Inspect PDF metadata, search & extract text page-by-page in a native split tab, or export tabs to PDF.",
+    "extensions": [
+      "pdf"
+    ],
+    "entry": "plugin.js",
+    "helper": "hexpad-plugin-pdf.exe",
+    "size_kb": 1100
+  },
+  {
+    "id": "local-ocr",
+    "name": "Local Offline OCR",
+    "version": "2.3.0",
+    "kind": "native",
+    "mode": "dock",
+    "category": "Documents",
+    "icon": "👁",
+    "description": "100% offline neural OCR (ocrs + rten) for PNG/JPG/WebP/BMP images and clipboard screenshots.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": "hexpad-plugin-ocr.exe",
+    "size_kb": 2800
+  },
+  {
+    "id": "sqlite-browser",
+    "name": "SQLite Browser (.db / .sqlite)",
+    "version": "2.3.0",
+    "kind": "native",
+    "mode": "tab",
+    "category": "Database",
+    "icon": "🗄️",
+    "description": "Browse SQLite tables, views & indexes in a native tab, run read-only SELECT queries, and export CSV/JSON.",
+    "extensions": [
+      "db",
+      "sqlite",
+      "sqlite3",
+      "db3"
+    ],
+    "entry": "plugin.js",
+    "helper": "hexpad-plugin-sqlite.exe",
+    "size_kb": 1600
+  },
+  {
+    "id": "archive-inspector",
+    "name": "Archive Inspector (.zip / .tar.gz)",
+    "version": "2.3.0",
+    "kind": "native",
+    "mode": "tab",
+    "category": "Binary",
+    "icon": "📦",
+    "description": "Browse ZIP, TAR and TAR.GZ archives in a native tab and open any inner text or binary file in one click.",
+    "extensions": [
+      "zip",
+      "tar",
+      "tgz",
+      "gz"
+    ],
+    "entry": "plugin.js",
+    "helper": "hexpad-plugin-archive.exe",
+    "size_kb": 900
+  },
+  {
+    "id": "http-scratchpad",
+    "name": "HTTP / REST Scratchpad (.http)",
+    "version": "2.3.0",
+    "kind": "native",
+    "mode": "dock",
+    "category": "Developer",
+    "icon": "🌐",
+    "description": "Send HTTP/REST requests from docked UI or .http files with status badges, timing, headers & JSON pretty-print.",
+    "extensions": [
+      "http",
+      "rest"
+    ],
+    "entry": "plugin.js",
+    "helper": "hexpad-plugin-http.exe",
+    "size_kb": 1200
+  }
+]
