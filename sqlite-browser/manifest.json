@@ -1,7 +1,7 @@
 {
   "id": "sqlite-browser",
   "name": "SQLite Browser (.db / .sqlite)",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "kind": "native",
   "mode": "tab",
   "category": "Database",

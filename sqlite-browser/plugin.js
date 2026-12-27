@@ -12,11 +12,11 @@ api.registerView({
         <div class="v220-tab-view">
           <div class="v220-view-bar">
             <button class="v220-btn v220-btn-primary" id="sq-open">${api.t("Open .sqlite…")}</button>
-            <span class="v220-muted">${api.esc(info.path || "No database opened")} (${info.tables.length} tables)</span>
+            <span class="v220-muted">${api.esc(info.path || api.t("No database opened"))} (${info.tables.length} tables)</span>
           </div>
           <div class="v220-split-h" style="display:flex;flex:1;min-height:0">
             <div style="width:220px;border-right:1px solid var(--border);overflow:auto;padding:8px">
-              <div class="v220-lbl">Tables</div>
+              <div class="v220-lbl">${api.t("Tables")}</div>
               ${info.tables.map(t => `<div class="v220-list-item" data-tbl="${api.esc(t.name)}"><strong>${api.esc(t.name)}</strong> <span class="v220-muted">(${t.row_count ?? "?"})</span></div>`).join("") || '<div class="v220-empty-sm">No tables</div>'}
             </div>
             <div style="flex:1;display:flex;flex-direction:column;padding:8px;gap:6px;min-width:0">
@@ -65,3 +65,21 @@ api.registerFileHandler(["db", "sqlite", "sqlite3", "db3"], async (path, group) 
   return true;
 });
 api.registerCommand("Plugin: SQLite Browser (.db / .sqlite)", () => api.openPluginViewTab({ viewId: "sqlite-browser", name: "Database.sqlite", badge: "SQLITE" }));
+
+
+const SQLITE_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.24 2 5 2s5-.9 5-2V4"/><path d="M3 8c0 1.1 2.24 2 5 2s5-.9 5-2"/></svg>';
+
+async function openSqliteViaDialog() {
+  const p = await api.pickFile(api.t("Open SQLite Database…"), [["SQLite", ["db", "sqlite", "sqlite3", "db3"]]]);
+  if (!p) {
+    api.openPluginViewTab({ viewId: "sqlite-browser", name: "Database.sqlite", badge: "SQLITE" });
+    return;
+  }
+  try {
+    const info = await api.invokeHelper("inspect", { path: p });
+    api.openPluginViewTab({ viewId: "sqlite-browser", name: info.name, path: p, badge: "SQLITE", data: info });
+  } catch (e) { api.toast(String(e), "error"); }
+}
+
+api.registerMenuItem({ menu: "file.openSpecial", id: "open-sqlite", labelKey: "Open SQLite Database…", icon: "🗄", order: 30, onClick: () => void openSqliteViaDialog() });
+api.registerToolbarButton({ id: "sqlite-browser", titleKey: "SQLite Browser", iconSvg: SQLITE_ICON_SVG, order: 40, onClick: () => void openSqliteViaDialog() });

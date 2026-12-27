@@ -73,3 +73,8 @@ api.registerContextMenu({
   action: () => api.openDockPanel("regex-lab", "right")
 });
 api.registerCommand("Plugin: Regex Lab (Docked)", () => api.openDockPanel("regex-lab", "right"));
+
+
+const REGEX_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="11.5" r="1.2" fill="currentColor"/><path d="M10.5 3.5v6M7.9 5l5.2 3M13.1 5l-5.2 3"/></svg>';
+api.registerMenuItem({ menu: "tools", id: "regex-lab", labelKey: "Regex Lab", icon: "🔎", order: 30, onClick: () => api.openDockPanel("regex-lab", "right") });
+api.registerToolbarButton({ id: "regex-lab", titleKey: "Regex Lab", iconSvg: REGEX_ICON_SVG, order: 70, onClick: () => api.openDockPanel("regex-lab", "right") });

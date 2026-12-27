@@ -46,3 +46,21 @@ api.registerFileHandler(["zip", "tar", "tgz"], async (path, group) => {
   return true;
 });
 api.registerCommand("Plugin: Archive Inspector (.zip / .tar.gz)", () => api.openPluginViewTab({ viewId: "archive-inspector", name: "Archive.zip", badge: "ZIP" }));
+
+
+const ARCHIVE_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6h11M8 6v7.5M6.5 8.5h3"/></svg>';
+
+async function openArchiveViaDialog() {
+  const p = await api.pickFile(api.t("Open Archive…"), [["Archives", ["zip", "tar", "gz", "tgz"]]]);
+  if (!p) {
+    api.openPluginViewTab({ viewId: "archive-inspector", name: "Archive.zip", badge: "ZIP" });
+    return;
+  }
+  try {
+    const ar = await api.invokeHelper("list", { path: p });
+    api.openPluginViewTab({ viewId: "archive-inspector", name: ar.name, path: p, badge: ar.format === "ZIP" ? "ZIP" : "TAR", data: ar });
+  } catch (e) { api.toast(String(e), "error"); }
+}
+
+api.registerMenuItem({ menu: "file.openSpecial", id: "open-archive", labelKey: "Open Archive…", icon: "📦", order: 40, onClick: () => void openArchiveViaDialog() });
+api.registerToolbarButton({ id: "archive-inspector", titleKey: "Archive Inspector", iconSvg: ARCHIVE_ICON_SVG, order: 50, onClick: () => void openArchiveViaDialog() });

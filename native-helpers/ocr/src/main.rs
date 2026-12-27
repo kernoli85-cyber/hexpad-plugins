@@ -1,16 +1,23 @@
-use std::io::Write;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /* ============================================================================
- * 3. CROSS-PLATFORM SOTA LOCAL OCR PLUGIN — Pure-Rust ocrs + rten + image
- *    (Identical on Windows, macOS, Linux; optional local tesseract fallback)
+ * CROSS-PLATFORM LOCAL OCR HELPER v2.5.0 — Pure-Rust ocrs + rten + image
+ * (Identical on Windows, macOS, Linux; optional local tesseract fallback)
  * ============================================================================ */
 
-const OCR_DET_URL: &str = "https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.rten";
-const OCR_REC_URL: &str = "https://ocrs-models.s3-accelerate.amazonaws.com/text-recognition.rten";
+const OCR_DET_URLS: &[&str] = &[
+    "https://huggingface.co/robertknight/ocrs/resolve/main/text-detection-ssfbcj81.rten",
+    "https://hf-mirror.com/robertknight/ocrs/resolve/main/text-detection-ssfbcj81.rten",
+];
+const OCR_REC_URLS: &[&str] = &[
+    "https://huggingface.co/robertknight/ocrs/resolve/main/text-rec-checkpoint-s52qdbqt.rten",
+    "https://hf-mirror.com/robertknight/ocrs/resolve/main/text-rec-checkpoint-s52qdbqt.rten",
+];
+const MIN_MODEL_BYTES: u64 = 100_000;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct OcrStatus {
@@ -30,6 +37,7 @@ pub struct OcrResult {
     pub engine_used: String,
     pub text: String,
     pub lines: Vec<String>,
+    pub line_count: usize,
     pub word_count: usize,
     pub width: u32,
     pub height: u32,
@@ -54,8 +62,8 @@ pub fn compute_ocr_status(base_dir: &Path) -> OcrStatus {
     let rec_path = dir.join("text-recognition.rten");
     let det_size = std::fs::metadata(&det_path).map(|m| m.len()).unwrap_or(0);
     let rec_size = std::fs::metadata(&rec_path).map(|m| m.len()).unwrap_or(0);
-    let det_ok = det_size > 10_000;
-    let rec_ok = rec_size > 10_000;
+    let det_ok = det_size >= MIN_MODEL_BYTES;
+    let rec_ok = rec_size >= MIN_MODEL_BYTES;
     OcrStatus {
         engine: "ocrs 0.14 (Pure-Rust Neural OCR via rten)".to_string(),
         platform: std::env::consts::OS.to_string(),
@@ -69,24 +77,75 @@ pub fn compute_ocr_status(base_dir: &Path) -> OcrStatus {
     }
 }
 
-fn download_file_atomic(url: &str, dest: &Path) -> Result<u64, String> {
+fn download_from_mirrors(urls: &[&str], dest: &Path) -> Result<u64, String> {
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Cannot create OCR models directory: {e}"))?;
     }
-    let resp = ureq::get(url)
-        .call()
-        .map_err(|e| format!("Download failed for {url}: {e}"))?;
-    let mut reader = resp.into_body().into_reader();
-    let tmp = dest.with_extension("rten.tmp");
-    let mut file = std::fs::File::create(&tmp)
-        .map_err(|e| format!("Cannot create temp model file: {e}"))?;
-    let copied = std::io::copy(&mut reader, &mut file)
-        .map_err(|e| format!("Download stream error: {e}"))?;
-    file.flush().map_err(|e| format!("Flush error: {e}"))?;
-    drop(file);
-    std::fs::rename(&tmp, dest).map_err(|e| format!("Rename model file failed: {e}"))?;
-    Ok(copied)
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .build();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(tls)
+        .timeout_global(Some(Duration::from_secs(240)))
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .max_redirects(10)
+        .user_agent("HexPad-OCR/2.5.0")
+        .build()
+        .into();
+
+    let mut errors: Vec<String> = Vec::new();
+    for url in urls {
+        let tmp = dest.with_extension("rten.tmp");
+        let _ = std::fs::remove_file(&tmp);
+        match agent.get(*url).call() {
+            Ok(resp) => {
+                let mut reader = resp.into_body().into_reader();
+                let mut file = match std::fs::File::create(&tmp) {
+                    Ok(f) => f,
+                    Err(e) => {
+                        errors.push(format!("Cannot create temp file for {url}: {e}"));
+                        continue;
+                    }
+                };
+                match std::io::copy(&mut reader, &mut file) {
+                    Ok(copied) if copied >= MIN_MODEL_BYTES => {
+                        if let Err(e) = file.flush() {
+                            let _ = std::fs::remove_file(&tmp);
+                            errors.push(format!("Flush error for {url}: {e}"));
+                            continue;
+                        }
+                        drop(file);
+                        if dest.exists() {
+                            let _ = std::fs::remove_file(dest);
+                        }
+                        if let Err(e) = std::fs::rename(&tmp, dest) {
+                            let _ = std::fs::remove_file(&tmp);
+                            errors.push(format!("Rename model file failed: {e}"));
+                            continue;
+                        }
+                        return Ok(copied);
+                    }
+                    Ok(copied) => {
+                        drop(file);
+                        let _ = std::fs::remove_file(&tmp);
+                        errors.push(format!(
+                            "Downloaded file from {url} too small ({copied} bytes)"
+                        ));
+                    }
+                    Err(e) => {
+                        drop(file);
+                        let _ = std::fs::remove_file(&tmp);
+                        errors.push(format!("Stream error from {url}: {e}"));
+                    }
+                }
+            }
+            Err(e) => {
+                errors.push(format!("HTTP error for {url}: {e}"));
+            }
+        }
+    }
+    Err(format!("All OCR model mirrors failed: {}", errors.join(" | ")))
 }
 
 fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, String> {
@@ -133,12 +192,14 @@ fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, Stri
             .map(|l| l.to_string().trim().to_string())
             .filter(|s| !s.is_empty())
             .collect();
+        let line_count = lines.len();
         let text = lines.join("\n");
         let word_count = text.split_whitespace().count();
         return Ok(OcrResult {
             engine_used: "ocrs (Neural CPU, 100% offline)".to_string(),
             text,
             lines,
+            line_count,
             word_count,
             width,
             height,
@@ -146,12 +207,8 @@ fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, Stri
         });
     }
 
-    // Automatic cross-platform fallback: local tesseract CLI if installed
     if check_tesseract_cli() {
-        let tmp_png = std::env::temp_dir().join(format!(
-            "hexpad-ocr-{}.png",
-            std::process::id()
-        ));
+        let tmp_png = std::env::temp_dir().join(format!("hexpad-ocr-{}.png", std::process::id()));
         dyn_img
             .save(&tmp_png)
             .map_err(|e| format!("Temp PNG save failed: {e}"))?;
@@ -168,11 +225,13 @@ fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, Stri
                 .map(|l| l.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect();
+            let line_count = lines.len();
             let word_count = text.split_whitespace().count();
             return Ok(OcrResult {
                 engine_used: "tesseract (Local CLI fallback)".to_string(),
                 text,
                 lines,
+                line_count,
                 word_count,
                 width,
                 height,
@@ -181,7 +240,7 @@ fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, Stri
         }
     }
 
-    Err("Local OCR models are not cached yet. Click 'Download Local Models' once (~18 MB) to enable 100% offline neural OCR on Windows, macOS & Linux.".to_string())
+    Err("Local OCR models are not cached yet. Click 'Download Models' once (~12 MB) to enable 100% offline neural OCR.".to_string())
 }
 
 #[derive(Deserialize)]
@@ -204,7 +263,9 @@ struct HelperResp {
 
 fn read_req() -> Result<HelperReq, String> {
     let mut buf = String::new();
-    std::io::stdin().read_to_string(&mut buf).map_err(|e| format!("stdin read error: {e}"))?;
+    std::io::stdin()
+        .read_to_string(&mut buf)
+        .map_err(|e| format!("stdin read error: {e}"))?;
     serde_json::from_str(&buf).map_err(|e| format!("invalid json request: {e}"))
 }
 
@@ -218,10 +279,13 @@ fn write_resp(res: Result<serde_json::Value, String>) {
     }
 }
 
-
 fn resolve_base(req: &HelperReq) -> PathBuf {
     if !req.app_dir.trim().is_empty() {
         PathBuf::from(&req.app_dir)
+    } else if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        PathBuf::from(local).join("HexPad")
+    } else if let Ok(home) = std::env::var("HOME") {
+        PathBuf::from(home).join(".local").join("share").join("hexpad")
     } else {
         std::env::temp_dir().join("hexpad-ocr")
     }
@@ -235,14 +299,15 @@ fn dispatch(req: HelperReq) -> Result<serde_json::Value, String> {
             serde_json::to_value(st).map_err(|e| e.to_string())
         }
         "download_models" => {
+            let force = req.payload.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
             let dir = ocr_models_dir_for(&base);
             let det_path = dir.join("text-detection.rten");
             let rec_path = dir.join("text-recognition.rten");
-            if !det_path.exists() || std::fs::metadata(&det_path).map(|m| m.len()).unwrap_or(0) < 10_000 {
-                download_file_atomic(OCR_DET_URL, &det_path)?;
+            if force || !det_path.exists() || std::fs::metadata(&det_path).map(|m| m.len()).unwrap_or(0) < MIN_MODEL_BYTES {
+                download_from_mirrors(OCR_DET_URLS, &det_path)?;
             }
-            if !rec_path.exists() || std::fs::metadata(&rec_path).map(|m| m.len()).unwrap_or(0) < 10_000 {
-                download_file_atomic(OCR_REC_URL, &rec_path)?;
+            if force || !rec_path.exists() || std::fs::metadata(&rec_path).map(|m| m.len()).unwrap_or(0) < MIN_MODEL_BYTES {
+                download_from_mirrors(OCR_REC_URLS, &rec_path)?;
             }
             let st = compute_ocr_status(&base);
             serde_json::to_value(st).map_err(|e| e.to_string())

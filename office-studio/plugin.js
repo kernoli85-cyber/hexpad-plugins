@@ -1,38 +1,38 @@
-// HexPad Official Plugin: Office Studio v2.4.0 (Word WYSIWYG .docx + Excel Formula Grid .xlsx)
+// HexPad Official Plugin: Office Studio v2.5.0 (Word WYSIWYG .docx + Excel Formula Grid .xlsx)
 (function ensureOfficeStyles() {
   if (document.getElementById("hexpad-office-studio-css")) return;
   const st = document.createElement("style");
   st.id = "hexpad-office-studio-css";
   st.textContent = `
-    .ox-wrap { display:flex; flex-direction:column; height:100%; width:100%; overflow:hidden; background:var(--bg); color:var(--fg); }
-    .ox-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:6px 10px; background:var(--chrome); border-bottom:1px solid var(--border); font-size:12px; }
+    .ox-wrap { display:flex; flex-direction:column; flex:1 1 0; min-height:0; min-width:0; height:100%; width:100%; overflow:hidden; background:var(--bg); color:var(--text); }
+    .ox-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:6px 10px; background:var(--chrome); border-bottom:1px solid var(--border); font-size:12px; flex-shrink:0; }
     .ox-sep { width:1px; height:18px; background:var(--border); margin:0 3px; }
-    .ox-bar input, .ox-bar select { background:var(--bg); color:var(--fg); border:1px solid var(--border); border-radius:4px; padding:3px 6px; font-size:12px; }
-    .ox-fxbar { display:flex; align-items:center; gap:6px; padding:4px 10px; background:color-mix(in srgb, var(--chrome) 65%, var(--bg)); border-bottom:1px solid var(--border); }
+    .ox-bar input, .ox-bar select { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:3px 6px; font-size:12px; }
+    .ox-fxbar { display:flex; align-items:center; gap:6px; padding:4px 10px; background:color-mix(in srgb, var(--chrome) 65%, var(--bg)); border-bottom:1px solid var(--border); flex-shrink:0; }
     .ox-cell-ref { min-width:52px; text-align:center; font-family:monospace; font-weight:600; padding:3px 6px; border-radius:4px; background:var(--bg); border:1px solid var(--border); font-size:12px; }
-    .ox-fx-inp { flex:1; font-family:monospace; font-size:12.5px; padding:4px 8px; border-radius:4px; border:1px solid var(--border); background:var(--bg); color:var(--fg); }
-    .ox-grid-scroll { flex:1; overflow:auto; }
+    .ox-fx-inp { flex:1; font-family:monospace; font-size:12.5px; padding:4px 8px; border-radius:4px; border:1px solid var(--border); background:var(--bg); color:var(--text); }
+    .ox-grid-scroll { flex:1 1 0; min-height:0; min-width:0; overflow:auto; }
     .ox-grid { border-collapse:collapse; table-layout:fixed; width:max-content; min-width:100%; font-size:12.5px; }
-    .ox-grid th { position:sticky; top:0; z-index:2; background:var(--chrome); color:var(--muted); border:1px solid var(--border); padding:4px 8px; font-weight:600; user-select:none; position:relative; }
+    .ox-grid th { position:sticky; top:0; z-index:2; background:var(--chrome); color:var(--muted); border:1px solid var(--border); padding:4px 8px; font-weight:600; user-select:none; }
     .ox-grid th.ox-rn { left:0; z-index:3; width:42px; text-align:center; }
     .ox-grid td { border:1px solid var(--border); padding:4px 8px; min-width:96px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; outline:none; cursor:cell; }
     .ox-grid td.sel { outline:2px solid var(--accent); outline-offset:-2px; background:color-mix(in srgb, var(--accent) 10%, var(--bg)); }
     .ox-col-resizer { position:absolute; right:0; top:0; width:5px; height:100%; cursor:col-resize; }
-    .ox-sheets { display:flex; align-items:center; gap:4px; padding:4px 8px; background:var(--chrome); border-top:1px solid var(--border); overflow-x:auto; }
+    .ox-sheets { display:flex; align-items:center; gap:4px; padding:4px 8px; background:var(--chrome); border-top:1px solid var(--border); overflow-x:auto; flex-shrink:0; }
     .ox-stab { padding:4px 10px; border-radius:5px; border:1px solid transparent; background:transparent; color:var(--muted); font-size:12px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
-    .ox-stab.active { background:var(--bg); color:var(--fg); border-color:var(--border); font-weight:600; }
+    .ox-stab.active { background:var(--bg); color:var(--text); border-color:var(--border); font-weight:600; }
     .ox-stab-x { opacity:0.6; font-size:11px; }
     .ox-stab-x:hover { opacity:1; color:#ef4444; }
     /* Word WYSIWYG */
-    .od-stage { flex:1; overflow:auto; padding:24px; background:color-mix(in srgb, var(--chrome) 45%, var(--bg)); display:flex; justify-content:center; }
-    .od-paper { width:100%; max-width:820px; min-height:640px; padding:36px 44px; background:var(--bg); color:var(--fg); border:1px solid var(--border); border-radius:6px; box-shadow:0 6px 24px rgba(0,0,0,0.16); outline:none; line-height:1.65; font-size:14.5px; }
+    .od-stage { flex:1 1 0; min-height:0; min-width:0; overflow:auto; padding:24px; background:color-mix(in srgb, var(--chrome) 45%, var(--bg)); display:flex; justify-content:center; align-items:flex-start; }
+    .od-paper { width:100%; max-width:820px; min-height:640px; flex-shrink:0; padding:36px 44px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; box-shadow:0 6px 24px rgba(0,0,0,0.16); outline:none; line-height:1.65; font-size:14.5px; }
     .od-paper h1 { font-size:24px; margin:12px 0 8px; }
     .od-paper h2 { font-size:19px; margin:10px 0 6px; }
     .od-paper h3 { font-size:16px; margin:8px 0 4px; }
     .od-paper table { border-collapse:collapse; width:100%; margin:12px 0; }
     .od-paper td, .od-paper th { border:1px solid var(--border); padding:6px 10px; min-width:60px; }
     .od-paper ul, .od-paper ol { padding-left:24px; margin:6px 0; }
-    .od-status { display:flex; justify-content:space-between; padding:4px 12px; background:var(--chrome); border-top:1px solid var(--border); font-size:11.5px; color:var(--muted); }
+    .od-status { display:flex; justify-content:space-between; padding:4px 12px; background:var(--chrome); border-top:1px solid var(--border); font-size:11.5px; color:var(--muted); flex-shrink:0; }
   `;
   document.head.appendChild(st);
 })();
@@ -695,3 +695,51 @@ api.registerFileHandler(["docx"], async (path, group) => {
 });
 api.registerCommand("Plugin: Office Studio — Excel (.xlsx)", () => api.openPluginViewTab({ viewId: "office-xlsx", name: "Workbook.xlsx", badge: "XLSX" }));
 api.registerCommand("Plugin: Office Studio — Word (.docx)", () => api.openPluginViewTab({ viewId: "office-docx", name: "Document.docx", badge: "DOCX" }));
+
+
+const OFFICE_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M2.5 6h11M6.5 6v8M2.5 10h11"/></svg>';
+
+async function openOfficeViaDialog() {
+  const p = await api.pickFile(api.t("Open Office Document (.docx/.xlsx)…"), [["Office Documents", ["docx", "xlsx"]]]);
+  if (!p) {
+    api.openPluginViewTab({ viewId: "office-docx", name: "Document.docx", badge: "DOCX" });
+    return;
+  }
+  try {
+    if (p.toLowerCase().endsWith(".xlsx")) {
+      const wb = await api.invokeHelper("open_xlsx", { path: p });
+      api.openPluginViewTab({ viewId: "office-xlsx", name: wb.name, path: p, badge: "XLSX", data: wb });
+    } else {
+      const doc = await api.invokeHelper("open_docx", { path: p });
+      api.openPluginViewTab({ viewId: "office-docx", name: doc.name, path: p, badge: "DOCX", data: doc });
+    }
+  } catch (e) {
+    api.toast(String(e), "error");
+  }
+}
+
+api.registerMenuItem({
+  menu: "file",
+  id: "open-office",
+  labelKey: "Open Office Document (.docx/.xlsx)…",
+  icon: "📊",
+  order: 20,
+  onClick: () => void openOfficeViaDialog(),
+});
+
+api.registerMenuItem({
+  menu: "file.openSpecial",
+  id: "open-office-special",
+  labelKey: "Open Office Document (.docx/.xlsx)…",
+  icon: "📊",
+  order: 20,
+  onClick: () => void openOfficeViaDialog(),
+});
+
+api.registerToolbarButton({
+  id: "office-studio",
+  titleKey: "Office Studio",
+  iconSvg: OFFICE_ICON_SVG,
+  order: 30,
+  onClick: () => void openOfficeViaDialog(),
+});
