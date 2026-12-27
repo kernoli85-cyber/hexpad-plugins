@@ -10,7 +10,7 @@ api.registerView({
       host.innerHTML = `
         <div class="v220-tab-view">
           <div class="v220-view-bar">
-            <button class="v220-btn v220-btn-primary" id="ar-open">Open Archive…</button>
+            <button class="v220-btn v220-btn-primary" id="ar-open">${api.t("Open Archive…")}</button>
             <span class="v220-muted">${api.esc(ar.format)} · ${ar.entries.length} entries</span>
           </div>
           <div class="v220-list" style="padding:8px;overflow:auto;flex:1">

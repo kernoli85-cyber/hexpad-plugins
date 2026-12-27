@@ -1,6 +1,7 @@
+use std::io::Write;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /* ============================================================================

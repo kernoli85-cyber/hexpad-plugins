@@ -43,9 +43,9 @@ api.registerDockPanel({
           </select>
         </div>
         <div class="v220-row">
-          <button class="v220-btn v220-btn-primary" id="fc-run">Preview</button>
-          <button class="v220-btn" id="fc-new">Open as Tab</button>
-          <button class="v220-btn" id="fc-rep">Replace Tab</button>
+          <button class="v220-btn v220-btn-primary" id="fc-run">${api.t("Preview")}</button>
+          <button class="v220-btn" id="fc-new">${api.t("Open as Tab")}</button>
+          <button class="v220-btn" id="fc-rep">${api.t("Replace Tab")}</button>
         </div>
         <textarea id="fc-out" class="v220-ta" rows="14" readonly placeholder="Converted output appears here…"></textarea>
       </div>

@@ -28,16 +28,16 @@ api.registerDockPanel({
     host.innerHTML = `
       <div class="v220-dock-form">
         <div class="v220-row">
-          <label class="v220-lbl">Delimiter</label>
+          <label class="v220-lbl">${api.t("Delimiter")}</label>
           <select id="csv-sep" class="v220-inp v220-inp-sm">
             <option value=",">, (Comma)</option>
             <option value=";">; (Semicolon)</option>
             <option value="\t">Tab</option>
           </select>
-          <button class="v220-btn v220-btn-primary" id="csv-scan">Inspect</button>
+          <button class="v220-btn v220-btn-primary" id="csv-scan">${api.t("Inspect")}</button>
         </div>
         <div class="v220-row">
-          <button class="v220-btn" id="csv-dedupe">Deduplicate</button>
+          <button class="v220-btn" id="csv-dedupe">${api.t("Deduplicate")}</button>
           <button class="v220-btn" id="csv-md">→ Markdown</button>
           <button class="v220-btn" id="csv-json">→ JSON</button>
         </div>

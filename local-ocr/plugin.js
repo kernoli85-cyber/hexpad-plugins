@@ -10,12 +10,12 @@ api.registerDockPanel({
       <div class="v220-dock-form">
         <div id="ocr-st" class="v220-muted">Checking local OCR engine…</div>
         <div class="v220-row">
-          <button class="v220-btn v220-btn-primary" id="ocr-pick">Recognize Image…</button>
-          <button class="v220-btn" id="ocr-dl">Download Models</button>
+          <button class="v220-btn v220-btn-primary" id="ocr-pick">${api.t("Recognize Image…")}</button>
+          <button class="v220-btn" id="ocr-dl">${api.t("Download Models")}</button>
         </div>
         <textarea id="ocr-out" class="v220-ta" rows="12" placeholder="Recognized text will appear here…"></textarea>
         <div class="v220-row">
-          <button class="v220-btn" id="ocr-tab">Open as New Tab</button>
+          <button class="v220-btn" id="ocr-tab">${api.t("Open as New Tab")}</button>
         </div>
       </div>
     `;

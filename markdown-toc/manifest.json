@@ -1,7 +1,7 @@
 {
   "id": "markdown-toc",
   "name": "Markdown Live-TOC & Diagrams",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "kind": "js",
   "mode": "dock",
   "category": "Writing",

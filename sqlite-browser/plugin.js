@@ -11,7 +11,7 @@ api.registerView({
       host.innerHTML = `
         <div class="v220-tab-view">
           <div class="v220-view-bar">
-            <button class="v220-btn v220-btn-primary" id="sq-open">Open .sqlite…</button>
+            <button class="v220-btn v220-btn-primary" id="sq-open">${api.t("Open .sqlite…")}</button>
             <span class="v220-muted">${api.esc(info.path || "No database opened")} (${info.tables.length} tables)</span>
           </div>
           <div class="v220-split-h" style="display:flex;flex:1;min-height:0">
@@ -22,8 +22,8 @@ api.registerView({
             <div style="flex:1;display:flex;flex-direction:column;padding:8px;gap:6px;min-width:0">
               <div class="v220-row">
                 <input id="sq-sql" class="v220-inp" value="SELECT * FROM sqlite_master LIMIT 50;" />
-                <button class="v220-btn v220-btn-primary" id="sq-run">Run Query</button>
-                <button class="v220-btn" id="sq-csv">Export CSV</button>
+                <button class="v220-btn v220-btn-primary" id="sq-run">${api.t("Run Query")}</button>
+                <button class="v220-btn" id="sq-csv">${api.t("Export CSV")}</button>
               </div>
               <div id="sq-out" class="v220-table-wrap" style="flex:1;overflow:auto"></div>
             </div>

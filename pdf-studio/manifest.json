@@ -1,12 +1,12 @@
 {
   "id": "pdf-studio",
   "name": "PDF Studio (.pdf)",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "kind": "native",
   "mode": "tab",
   "category": "Documents",
   "icon": "📕",
-  "description": "Inspect PDF metadata, search & extract text page-by-page in a native split tab, or export tabs to PDF.",
+  "description": "Visual High-DPI PDF viewer & toolkit: canvas rendering, thumbnails, full-text search, zoom/rotate, text extraction, and page operations (extract, delete, rotate, merge).",
   "extensions": [
     "pdf"
   ],

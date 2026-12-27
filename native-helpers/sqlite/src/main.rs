@@ -1,3 +1,4 @@
+use base64::Engine;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::fs;

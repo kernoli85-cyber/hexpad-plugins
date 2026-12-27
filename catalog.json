@@ -2,7 +2,7 @@
   {
     "id": "regex-lab",
     "name": "Regex Lab",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "js",
     "mode": "dock",
     "category": "Developer",
@@ -16,7 +16,7 @@
   {
     "id": "format-converter",
     "name": "Format Converter",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "js",
     "mode": "dock",
     "category": "Data",
@@ -30,7 +30,7 @@
   {
     "id": "csv-tools",
     "name": "CSV Power-Tools",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "js",
     "mode": "dock",
     "category": "Data",
@@ -44,7 +44,7 @@
   {
     "id": "text-toolbox",
     "name": "Text Toolbox",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "js",
     "mode": "dock",
     "category": "Text",
@@ -58,7 +58,7 @@
   {
     "id": "markdown-toc",
     "name": "Markdown Live-TOC & Diagrams",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "js",
     "mode": "dock",
     "category": "Writing",
@@ -75,7 +75,7 @@
   {
     "id": "hex-templates",
     "name": "Hex Structure Templates",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "js",
     "mode": "dock",
     "category": "Binary",
@@ -89,12 +89,12 @@
   {
     "id": "office-studio",
     "name": "Office Studio (.xlsx / .docx)",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "native",
     "mode": "tab",
     "category": "Documents",
     "icon": "📄",
-    "description": "Open, edit & save Excel (.xlsx) multi-sheet workbooks and Word (.docx) documents natively in HexPad tabs.",
+    "description": "WYSIWYG Word (.docx) editor with formatting & tables and Excel (.xlsx) multi-sheet spreadsheet with live formula engine, sorting, filtering & lossless OOXML save.",
     "extensions": [
       "xlsx",
       "docx"
@@ -106,23 +106,23 @@
   {
     "id": "pdf-studio",
     "name": "PDF Studio (.pdf)",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "native",
     "mode": "tab",
     "category": "Documents",
     "icon": "📕",
-    "description": "Inspect PDF metadata, search & extract text page-by-page in a native split tab, or export tabs to PDF.",
+    "description": "Visual High-DPI PDF viewer & toolkit: canvas rendering, thumbnails, full-text search, zoom/rotate, text extraction, and page operations (extract, delete, rotate, merge).",
     "extensions": [
       "pdf"
     ],
     "entry": "plugin.js",
     "helper": "hexpad-plugin-pdf.exe",
-    "size_kb": 1100
+    "size_kb": 2600
   },
   {
     "id": "local-ocr",
     "name": "Local Offline OCR",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "native",
     "mode": "dock",
     "category": "Documents",
@@ -136,7 +136,7 @@
   {
     "id": "sqlite-browser",
     "name": "SQLite Browser (.db / .sqlite)",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "native",
     "mode": "tab",
     "category": "Database",
@@ -155,7 +155,7 @@
   {
     "id": "archive-inspector",
     "name": "Archive Inspector (.zip / .tar.gz)",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "native",
     "mode": "tab",
     "category": "Binary",
@@ -174,7 +174,7 @@
   {
     "id": "http-scratchpad",
     "name": "HTTP / REST Scratchpad (.http)",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "kind": "native",
     "mode": "dock",
     "category": "Developer",

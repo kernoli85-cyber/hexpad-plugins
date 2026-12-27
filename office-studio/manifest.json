@@ -1,12 +1,12 @@
 {
   "id": "office-studio",
   "name": "Office Studio (.xlsx / .docx)",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "kind": "native",
   "mode": "tab",
   "category": "Documents",
   "icon": "📄",
-  "description": "Open, edit & save Excel (.xlsx) multi-sheet workbooks and Word (.docx) documents natively in HexPad tabs.",
+  "description": "Full WYSIWYG Word (.docx) editor with formatting & tables and Excel (.xlsx) multi-sheet spreadsheet with live formula engine, sorting, filtering & lossless OOXML save.",
   "extensions": [
     "xlsx",
     "docx"

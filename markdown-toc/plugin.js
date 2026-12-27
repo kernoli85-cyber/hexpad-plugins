@@ -60,7 +60,7 @@ api.registerDockPanel({
       <div class="v220-dock-form">
         <div class="v220-row" style="justify-content:space-between">
           <span class="v220-muted">${headings.length} headings · ${words} words (~${mins} min)</span>
-          <button class="v220-btn" id="md-copy-toc">Copy TOC</button>
+          <button class="v220-btn" id="md-copy-toc">${api.t("Copy TOC")}</button>
         </div>
         <div class="v220-list" id="md-toc-list">
           ${headings.map(h => `<div class="v220-list-item" data-line="${h.line}" style="padding-left:${6 + (h.level - 1) * 12}px"><span class="v220-badge">H${h.level}</span> ${api.esc(h.text)}</div>`).join("") || '<div class="v220-empty-sm">No Markdown headings (# …) in active tab.</div>'}

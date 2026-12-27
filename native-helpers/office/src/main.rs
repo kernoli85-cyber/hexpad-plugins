@@ -1,383 +1,30 @@
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 /* ============================================================================
- * 1. MICROSOFT OFFICE PLUGIN (.docx & .xlsx) — 100% Pure Rust, Cross-Platform
+ * HexPad Official Native Helper: Office Studio v2.4.0
+ * Full OOXML Roundtrip for Word (.docx) & Excel (.xlsx) — Pure Rust
  * ============================================================================ */
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct DocxDocument {
-    pub path: String,
-    pub name: String,
-    pub text: String,
-    pub paragraphs: usize,
-    pub tables: usize,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct XlsxSheet {
-    pub name: String,
-    pub rows: Vec<Vec<String>>,
-    pub csv: String,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct XlsxWorkbook {
-    pub path: String,
-    pub name: String,
-    pub sheets: Vec<XlsxSheet>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct XlsxSheetInput {
-    pub name: String,
-    pub rows: Vec<Vec<String>>,
-}
 
 fn xml_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
+    for c in s.chars() {
+        match c {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&apos;"),
-            c => out.push(c),
+            _ => out.push(c),
         }
     }
     out
-}
-
-fn resolve_xml_entity(raw: &str) -> String {
-    match raw {
-        "amp" => "&".to_string(),
-        "lt" => "<".to_string(),
-        "gt" => ">".to_string(),
-        "quot" => "\"".to_string(),
-        "apos" => "'".to_string(),
-        s if s.starts_with("#x") || s.starts_with("#X") => u32::from_str_radix(&s[2..], 16)
-            .ok()
-            .and_then(char::from_u32)
-            .map(|c| c.to_string())
-            .unwrap_or_default(),
-        s if s.starts_with('#') => s[1..]
-            .parse::<u32>()
-            .ok()
-            .and_then(char::from_u32)
-            .map(|c| c.to_string())
-            .unwrap_or_default(),
-        _ => format!("&{raw};"),
-    }
-}
-
-fn local_name(name: &str) -> &str {
-    match name.rfind(':') {
-        Some(idx) => &name[idx + 1..],
-        None => name,
-    }
-}
-
-fn csv_escape_cell(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_string()
-    }
-}
-
-fn rows_to_csv(rows: &[Vec<String>]) -> String {
-    rows.iter()
-        .map(|r| r.iter().map(|c| csv_escape_cell(c)).collect::<Vec<_>>().join(","))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-pub fn parse_docx_bytes(bytes: &[u8], path: &str, name: &str) -> Result<DocxDocument, String> {
-    let mut archive = ZipArchive::new(Cursor::new(bytes))
-        .map_err(|e| format!("Invalid .docx archive: {e}"))?;
-    let mut doc_xml = String::new();
-    {
-        let mut entry = archive
-            .by_name("word/document.xml")
-            .map_err(|e| format!("Missing word/document.xml: {e}"))?;
-        entry
-            .read_to_string(&mut doc_xml)
-            .map_err(|e| format!("Failed to read word/document.xml: {e}"))?;
-    }
-
-    let mut reader = Reader::from_str(&doc_xml);
-    reader.config_mut().trim_text(false);
-    let mut buf = Vec::new();
-
-    let mut lines: Vec<String> = Vec::new();
-    let mut paragraphs = 0usize;
-    let mut tables = 0usize;
-
-    let mut in_table = false;
-    let mut cur_table: Vec<Vec<String>> = Vec::new();
-    let mut cur_row: Vec<String> = Vec::new();
-    let mut cur_cell = String::new();
-    let mut in_cell = false;
-
-    let mut in_p = false;
-    let mut cur_p = String::new();
-    let mut p_heading: usize = 0;
-    let mut in_t = false;
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref e)) => {
-                let qname = e.name(); let ln = local_name(qname.as_ref());
-                match ln {
-                    "tbl" => {
-                        in_table = true;
-                        cur_table.clear();
-                    }
-                    "tr" if in_table => {
-                        cur_row.clear();
-                    }
-                    "tc" if in_table => {
-                        in_cell = true;
-                        cur_cell.clear();
-                    }
-                    "p" => {
-                        in_p = true;
-                        cur_p.clear();
-                        p_heading = 0;
-                    }
-                    "pStyle" if in_p => {
-                        for attr in e.attributes().flatten() {
-                            if local_name(attr.key.as_ref()) == "val" {
-                                let v = attr.value.as_ref().to_lowercase();
-                                if let Some(rest) = v.strip_prefix("heading") {
-                                    if let Ok(n) = rest.parse::<usize>() {
-                                        p_heading = n.clamp(1, 6);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    "t" => {
-                        in_t = true;
-                    }
-                    _ => {}
-                }
-            }
-            Ok(Event::Empty(ref e)) => {
-                let qname = e.name(); let ln = local_name(qname.as_ref());
-                match ln {
-                    "pStyle" if in_p => {
-                        for attr in e.attributes().flatten() {
-                            if local_name(attr.key.as_ref()) == "val" {
-                                let v = attr.value.as_ref().to_lowercase();
-                                if let Some(rest) = v.strip_prefix("heading") {
-                                    if let Ok(n) = rest.parse::<usize>() {
-                                        p_heading = n.clamp(1, 6);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    "br" if in_p => cur_p.push('\n'),
-                    "tab" if in_p => cur_p.push('\t'),
-                    _ => {}
-                }
-            }
-            Ok(Event::Text(ref e)) if in_t => {
-                cur_p.push_str(&e.xml_content(Default::default()));
-            }
-            Ok(Event::GeneralRef(ref e)) if in_t => {
-                cur_p.push_str(&resolve_xml_entity(e.as_ref()));
-            }
-            Ok(Event::End(ref e)) => {
-                let qname = e.name(); let ln = local_name(qname.as_ref());
-                match ln {
-                    "t" => in_t = false,
-                    "p" if in_p => {
-                        in_p = false;
-                        if in_cell {
-                            if !cur_cell.is_empty() && !cur_p.is_empty() {
-                                cur_cell.push(' ');
-                            }
-                            cur_cell.push_str(cur_p.trim());
-                        } else {
-                            paragraphs += 1;
-                            if p_heading > 0 && !cur_p.trim().is_empty() {
-                                lines.push(format!("{} {}", "#".repeat(p_heading), cur_p.trim()));
-                            } else {
-                                lines.push(cur_p.clone());
-                            }
-                        }
-                    }
-                    "tc" if in_cell => {
-                        in_cell = false;
-                        cur_row.push(cur_cell.trim().to_string());
-                    }
-                    "tr" if in_table => {
-                        if !cur_row.is_empty() {
-                            cur_table.push(cur_row.clone());
-                        }
-                    }
-                    "tbl" if in_table => {
-                        in_table = false;
-                        if !cur_table.is_empty() {
-                            tables += 1;
-                            let cols = cur_table.iter().map(|r| r.len()).max().unwrap_or(1);
-                            for (ri, row) in cur_table.iter().enumerate() {
-                                let mut cells = Vec::with_capacity(cols);
-                                for ci in 0..cols {
-                                    let val = row.get(ci).map(|s| s.as_str()).unwrap_or("");
-                                    cells.push(val.replace('|', "\\|"));
-                                }
-                                lines.push(format!("| {} |", cells.join(" | ")));
-                                if ri == 0 {
-                                    let sep = vec!["---"; cols].join(" | ");
-                                    lines.push(format!("| {} |", sep));
-                                }
-                            }
-                            lines.push(String::new());
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(format!("XML parse error in .docx: {e}")),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(DocxDocument {
-        path: path.to_string(),
-        name: name.to_string(),
-        text: lines.join("\n"),
-        paragraphs,
-        tables,
-    })
-}
-
-pub fn build_docx_bytes(text: &str) -> Result<Vec<u8>, String> {
-    let mut body = String::new();
-    let lines: Vec<&str> = text.lines().collect();
-    let mut i = 0usize;
-
-    while i < lines.len() {
-        let line = lines[i];
-        // Detect Markdown table block: starts and ends with '|'
-        if line.trim().starts_with('|') && line.trim().ends_with('|') && line.matches('|').count() >= 2 {
-            let mut tbl_rows: Vec<Vec<String>> = Vec::new();
-            while i < lines.len() {
-                let l = lines[i].trim();
-                if !(l.starts_with('|') && l.ends_with('|')) {
-                    break;
-                }
-                let inner = &l[1..l.len() - 1];
-                let cells: Vec<String> = inner.split('|').map(|c| c.trim().to_string()).collect();
-                let is_sep = cells.iter().all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':' || ch == ' '));
-                if !is_sep {
-                    tbl_rows.push(cells);
-                }
-                i += 1;
-            }
-            if !tbl_rows.is_empty() {
-                body.push_str("<w:tbl><w:tblPr><w:tblBorders>");
-                for side in ["top", "left", "bottom", "right", "insideH", "insideV"] {
-                    body.push_str(&format!(
-                        "<w:{side} w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"CCCCCC\"/>"
-                    ));
-                }
-                body.push_str("</w:tblBorders></w:tblPr>");
-                for row in &tbl_rows {
-                    body.push_str("<w:tr>");
-                    for cell in row {
-                        body.push_str("<w:tc><w:p><w:r><w:t xml:space=\"preserve\">");
-                        body.push_str(&xml_escape(cell));
-                        body.push_str("</w:t></w:r></w:p></w:tc>");
-                    }
-                    body.push_str("</w:tr>");
-                }
-                body.push_str("</w:tbl>");
-            }
-            continue;
-        }
-
-        // Detect Markdown heading (# .. ######)
-        let trimmed = line.trim_start();
-        let hash_count = trimmed.bytes().take_while(|&b| b == b'#').count();
-        if (1..=6).contains(&hash_count) && trimmed.as_bytes().get(hash_count) == Some(&b' ') {
-            let content = trimmed[hash_count + 1..].trim();
-            body.push_str(&format!(
-                "<w:p><w:pPr><w:pStyle w:val=\"Heading{hash_count}\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
-                xml_escape(content)
-            ));
-        } else {
-            body.push_str(&format!(
-                "<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
-                xml_escape(line)
-            ));
-        }
-        i += 1;
-    }
-
-    let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
-</Types>"#;
-
-    let rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>"#;
-
-    let doc_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>"#;
-
-    let styles = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style>
-  <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>
-  <w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style>
-</w:styles>"#;
-
-    let document_xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>{body}<w:sectPr/></w:body>
-</w:document>"#
-    );
-
-    let mut cursor = Cursor::new(Vec::new());
-    {
-        let mut zip = ZipWriter::new(&mut cursor);
-        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        for (name, data) in [
-            ("[Content_Types].xml", content_types.as_bytes()),
-            ("_rels/.rels", rels.as_bytes()),
-            ("word/_rels/document.xml.rels", doc_rels.as_bytes()),
-            ("word/styles.xml", styles.as_bytes()),
-            ("word/document.xml", document_xml.as_bytes()),
-        ] {
-            zip.start_file(name, opts)
-                .map_err(|e| format!("Zip write failed ({name}): {e}"))?;
-            zip.write_all(data)
-                .map_err(|e| format!("Zip write data failed ({name}): {e}"))?;
-        }
-        zip.finish().map_err(|e| format!("Zip finish failed: {e}"))?;
-    }
-    Ok(cursor.into_inner())
 }
 
 fn col_letters_to_index(letters: &str) -> usize {
@@ -390,57 +37,94 @@ fn col_letters_to_index(letters: &str) -> usize {
     idx.saturating_sub(1)
 }
 
-fn index_to_col_letters(mut col: usize) -> String {
-    let mut out = Vec::new();
+fn index_to_col_letters(mut idx: usize) -> String {
+    let mut chars = Vec::new();
     loop {
-        out.push((b'A' + (col % 26) as u8) as char);
-        if col < 26 {
+        chars.push((b'A' + (idx % 26) as u8) as char);
+        if idx < 26 {
             break;
         }
-        col = col / 26 - 1;
+        idx = idx / 26 - 1;
     }
-    out.into_iter().rev().collect()
+    chars.into_iter().rev().collect()
 }
 
 fn parse_cell_ref(r: &str) -> Option<(usize, usize)> {
-    let split = r.bytes().position(|b| b.is_ascii_digit())?;
+    let mut split = 0;
+    for (i, b) in r.bytes().enumerate() {
+        if b.is_ascii_digit() {
+            split = i;
+            break;
+        }
+    }
+    if split == 0 {
+        return None;
+    }
     let col = col_letters_to_index(&r[..split]);
-    let row = r[split..].parse::<usize>().ok()?.checked_sub(1)?;
+    let row = r[split..].parse::<usize>().ok()?.saturating_sub(1);
     Some((row, col))
 }
 
+/* ============================================================================
+ * 1. EXCEL (.xlsx) — Structured Multi-Sheet Reader & Formula-Preserving Writer
+ * ============================================================================ */
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct XlsxSheet {
+    pub name: String,
+    pub rows: Vec<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached: Option<Vec<Vec<String>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub styles: Option<serde_json::Value>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct XlsxWorkbook {
+    pub path: String,
+    pub name: String,
+    pub sheets: Vec<XlsxSheet>,
+}
+
+fn read_zip_string<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>, entry: &str) -> Option<String> {
+    let mut f = zip.by_name(entry).ok()?;
+    let mut s = String::new();
+    f.read_to_string(&mut s).ok()?;
+    Some(s)
+}
+
 fn parse_shared_strings(xml: &str) -> Vec<String> {
-    let mut out = Vec::new();
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(false);
-    let mut buf = Vec::new();
+    let mut out = Vec::new();
     let mut in_si = false;
     let mut in_t = false;
     let mut cur = String::new();
+    let mut buf = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref e)) => match local_name(e.name().as_ref()) {
-                "si" => {
+            Ok(Event::Start(e)) => {
+                let name = e.local_name();
+                if name.as_ref() == "si" {
                     in_si = true;
                     cur.clear();
+                } else if in_si && name.as_ref() == "t" {
+                    in_t = true;
                 }
-                "t" if in_si => in_t = true,
-                _ => {}
-            },
-            Ok(Event::Text(ref e)) if in_t => {
-                cur.push_str(&e.xml_content(Default::default()));
             }
-            Ok(Event::GeneralRef(ref e)) if in_t => {
-                cur.push_str(&resolve_xml_entity(e.as_ref()));
+            Ok(Event::Text(e)) if in_si && in_t => {
+                let t = e.xml_content(Default::default()); {
+                    cur.push_str(&t);
+                }
             }
-            Ok(Event::End(ref e)) => match local_name(e.name().as_ref()) {
-                "t" => in_t = false,
-                "si" if in_si => {
-                    in_si = false;
+            Ok(Event::End(e)) => {
+                let name = e.local_name();
+                if name.as_ref() == "t" {
+                    in_t = false;
+                } else if name.as_ref() == "si" {
                     out.push(cur.clone());
+                    in_si = false;
                 }
-                _ => {}
-            },
+            }
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
@@ -449,388 +133,670 @@ fn parse_shared_strings(xml: &str) -> Vec<String> {
     out
 }
 
+fn parse_workbook_rels(xml: &str) -> HashMap<String, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut map = HashMap::new();
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Empty(e)) | Ok(Event::Start(e)) if e.local_name().as_ref() == "Relationship" => {
+                let mut id = String::new();
+                let mut target = String::new();
+                for a in e.attributes().flatten() {
+                    let k = a.key.local_name();
+                    let v = a.value.as_ref().to_string();
+                    if k.as_ref() == "Id" { id = v; }
+                    else if k.as_ref() == "Target" { target = v; }
+                }
+                if !id.is_empty() && !target.is_empty() {
+                    let norm = target.trim_start_matches('/').to_string();
+                    let full = if norm.starts_with("xl/") { norm } else { format!("xl/{norm}") };
+                    map.insert(id, full);
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    map
+}
+
+fn parse_workbook_sheets(xml: &str, rels: &HashMap<String, String>) -> Vec<(String, String)> {
+    let mut reader = Reader::from_str(xml);
+    let mut sheets = Vec::new();
+    let mut buf = Vec::new();
+    let mut idx = 1usize;
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Empty(e)) | Ok(Event::Start(e)) if e.local_name().as_ref() == "sheet" => {
+                let mut name = format!("Sheet{idx}");
+                let mut rid = String::new();
+                for a in e.attributes().flatten() {
+                    let k = a.key.local_name();
+                    let v = a.value.as_ref().to_string();
+                    if k.as_ref() == "name" { name = v; }
+                    else if k.as_ref() == "id" { rid = v; }
+                }
+                let path = rels
+                    .get(&rid)
+                    .cloned()
+                    .unwrap_or_else(|| format!("xl/worksheets/sheet{idx}.xml"));
+                sheets.push((name, path));
+                idx += 1;
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    sheets
+}
+
 fn parse_worksheet(xml: &str, shared: &[String]) -> Vec<Vec<String>> {
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(false);
-    let mut buf = Vec::new();
-
-    let mut grid: BTreeMap<usize, BTreeMap<usize, String>> = BTreeMap::new();
-    let mut cur_row_idx = 0usize;
-    let mut next_col_idx = 0usize;
-    let mut cell_pos: (usize, usize) = (0, 0);
+    let mut grid: HashMap<(usize, usize), String> = HashMap::new();
+    let mut max_row = 0usize;
+    let mut max_col = 0usize;
+    let mut cur_row = 0usize;
+    let mut cur_col = 0usize;
     let mut cell_type = String::new();
     let mut in_v = false;
+    let mut in_f = false;
     let mut in_t = false;
-    let mut val = String::new();
+    let mut val_buf = String::new();
+    let mut formula_buf = String::new();
+    let mut buf = Vec::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref e)) => match local_name(e.name().as_ref()) {
-                "row" => {
-                    next_col_idx = 0;
-                    let mut explicit_r = None;
-                    for a in e.attributes().flatten() {
-                        if local_name(a.key.as_ref()) == "r" {
-                            if let Ok(n) = a.value.as_ref().parse::<usize>() {
-                                explicit_r = n.checked_sub(1);
+            Ok(Event::Start(e)) => {
+                let ln = e.local_name();
+                match ln.as_ref() {
+                    "row" => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == "r" {
+                                if let Ok(rn) = a.value.as_ref().parse::<usize>() {
+                                    cur_row = rn.saturating_sub(1);
+                                }
+                            }
+                        }
+                        cur_col = 0;
+                    }
+                    "c" => {
+                        cell_type.clear();
+                        val_buf.clear();
+                        formula_buf.clear();
+                        for a in e.attributes().flatten() {
+                            let k = a.key.local_name();
+                            let v = a.value.as_ref().to_string();
+                            if k.as_ref() == "r" {
+                                if let Some((r, c)) = parse_cell_ref(&v) {
+                                    cur_row = r;
+                                    cur_col = c;
+                                }
+                            } else if k.as_ref() == "t" {
+                                cell_type = v;
                             }
                         }
                     }
-                    if let Some(r) = explicit_r {
-                        cur_row_idx = r;
-                    }
+                    "v" => { in_v = true; val_buf.clear(); }
+                    "f" => { in_f = true; formula_buf.clear(); }
+                    "t" => { in_t = true; }
+                    _ => {}
                 }
-                "c" => {
-                    cell_type.clear();
-                    val.clear();
-                    let mut ref_str = String::new();
-                    for a in e.attributes().flatten() {
-                        match local_name(a.key.as_ref()) {
-                            "r" => ref_str = a.value.as_ref().to_string(),
-                            "t" => cell_type = a.value.as_ref().to_string(),
-                            _ => {}
+            }
+            Ok(Event::Text(e)) => {
+                let t = e.xml_content(Default::default()); {
+                    if in_f { formula_buf.push_str(&t); }
+                    else if in_v || in_t { val_buf.push_str(&t); }
+                }
+            }
+            Ok(Event::End(e)) => {
+                let ln = e.local_name();
+                match ln.as_ref() {
+                    "v" => in_v = false,
+                    "f" => in_f = false,
+                    "t" => in_t = false,
+                    "c" => {
+                        let resolved = if !formula_buf.is_empty() {
+                            if formula_buf.starts_with('=') { formula_buf.clone() } else { format!("={formula_buf}") }
+                        } else if cell_type == "s" {
+                            val_buf.trim().parse::<usize>().ok().and_then(|i| shared.get(i)).cloned().unwrap_or_default()
+                        } else if cell_type == "b" {
+                            if val_buf.trim() == "1" { "TRUE".to_string() } else { "FALSE".to_string() }
+                        } else {
+                            val_buf.clone()
+                        };
+                        if !resolved.is_empty() {
+                            max_row = max_row.max(cur_row);
+                            max_col = max_col.max(cur_col);
+                            grid.insert((cur_row, cur_col), resolved);
                         }
+                        cur_col += 1;
                     }
-                    if let Some((r, c)) = parse_cell_ref(&ref_str) {
-                        cell_pos = (r, c);
-                        next_col_idx = c + 1;
-                    } else {
-                        cell_pos = (cur_row_idx, next_col_idx);
-                        next_col_idx += 1;
-                    }
+                    "row" => cur_row += 1,
+                    _ => {}
                 }
-                "v" => in_v = true,
-                "t" => in_t = true,
-                _ => {}
-            },
-            Ok(Event::Text(ref e)) if in_v || in_t => {
-                val.push_str(&e.xml_content(Default::default()));
             }
-            Ok(Event::GeneralRef(ref e)) if in_v || in_t => {
-                val.push_str(&resolve_xml_entity(e.as_ref()));
-            }
-            Ok(Event::End(ref e)) => match local_name(e.name().as_ref()) {
-                "v" => in_v = false,
-                "t" => in_t = false,
-                "c" => {
-                    let final_val = if cell_type == "s" {
-                        val.trim()
-                            .parse::<usize>()
-                            .ok()
-                            .and_then(|i| shared.get(i))
-                            .cloned()
-                            .unwrap_or_default()
-                    } else if cell_type == "b" {
-                        if val.trim() == "1" { "TRUE".to_string() } else { "FALSE".to_string() }
-                    } else {
-                        val.clone()
-                    };
-                    grid.entry(cell_pos.0).or_default().insert(cell_pos.1, final_val);
-                }
-                "row" => {
-                    cur_row_idx += 1;
-                }
-                _ => {}
-            },
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
         buf.clear();
     }
 
-    let max_row = grid.keys().next_back().copied().unwrap_or(0);
-    let max_col = grid
-        .values()
-        .flat_map(|m| m.keys())
-        .max()
-        .copied()
-        .unwrap_or(0);
     if grid.is_empty() {
-        return Vec::new();
+        return vec![vec![String::new(); 6]; 10];
     }
-    let mut rows = Vec::with_capacity(max_row + 1);
-    for r in 0..=max_row {
-        let mut row = Vec::with_capacity(max_col + 1);
-        for c in 0..=max_col {
-            let v = grid
-                .get(&r)
-                .and_then(|m| m.get(&c))
-                .cloned()
-                .unwrap_or_default();
-            row.push(v);
+    let nrows = (max_row + 1).max(10);
+    let ncols = (max_col + 1).max(6);
+    let mut rows = vec![vec![String::new(); ncols]; nrows];
+    for ((r, c), v) in grid {
+        if r < nrows && c < ncols {
+            rows[r][c] = v;
         }
-        rows.push(row);
     }
     rows
 }
 
-pub fn parse_xlsx_bytes(bytes: &[u8], path: &str, name: &str) -> Result<XlsxWorkbook, String> {
-    let mut archive = ZipArchive::new(Cursor::new(bytes))
+pub fn read_xlsx_bytes(bytes: &[u8], path: &str, name: &str) -> Result<XlsxWorkbook, String> {
+    let mut zip = ZipArchive::new(Cursor::new(bytes))
         .map_err(|e| format!("Invalid .xlsx archive: {e}"))?;
-
-    let read_entry = |arch: &mut ZipArchive<Cursor<&[u8]>>, entry_name: &str| -> Option<String> {
-        let mut f = arch.by_name(entry_name).ok()?;
-        let mut s = String::new();
-        f.read_to_string(&mut s).ok()?;
-        Some(s)
-    };
-
-    let shared = read_entry(&mut archive, "xl/sharedStrings.xml")
+    let shared = read_zip_string(&mut zip, "xl/sharedStrings.xml")
         .map(|s| parse_shared_strings(&s))
         .unwrap_or_default();
-
-    // Parse workbook.xml for sheet names & relationship IDs
-    let mut sheet_defs: Vec<(String, String)> = Vec::new();
-    if let Some(wb_xml) = read_entry(&mut archive, "xl/workbook.xml") {
-        let mut reader = Reader::from_str(&wb_xml);
-        let mut buf = Vec::new();
-        loop {
-            match reader.read_event_into(&mut buf) {
-                Ok(Event::Empty(ref e)) | Ok(Event::Start(ref e))
-                    if local_name(e.name().as_ref()) == "sheet" =>
-                {
-                    let mut sname = String::new();
-                    let mut rid = String::new();
-                    for a in e.attributes().flatten() {
-                        match local_name(a.key.as_ref()) {
-                            "name" => sname = a.value.as_ref().to_string(),
-                            "id" => rid = a.value.as_ref().to_string(),
-                            _ => {}
-                        }
-                    }
-                    if !sname.is_empty() {
-                        sheet_defs.push((sname, rid));
-                    }
-                }
-                Ok(Event::Eof) | Err(_) => break,
-                _ => {}
-            }
-            buf.clear();
-        }
-    }
-
-    // Map rId -> target path
-    let mut rid_map: BTreeMap<String, String> = BTreeMap::new();
-    if let Some(rels_xml) = read_entry(&mut archive, "xl/_rels/workbook.xml.rels") {
-        let mut reader = Reader::from_str(&rels_xml);
-        let mut buf = Vec::new();
-        loop {
-            match reader.read_event_into(&mut buf) {
-                Ok(Event::Empty(ref e)) | Ok(Event::Start(ref e))
-                    if local_name(e.name().as_ref()) == "Relationship" =>
-                {
-                    let mut id = String::new();
-                    let mut target = String::new();
-                    for a in e.attributes().flatten() {
-                        match local_name(a.key.as_ref()) {
-                            "Id" => id = a.value.as_ref().to_string(),
-                            "Target" => target = a.value.as_ref().to_string(),
-                            _ => {}
-                        }
-                    }
-                    if !id.is_empty() && !target.is_empty() {
-                        rid_map.insert(id, target);
-                    }
-                }
-                Ok(Event::Eof) | Err(_) => break,
-                _ => {}
-            }
-            buf.clear();
-        }
-    }
-
+    let rels = read_zip_string(&mut zip, "xl/_rels/workbook.xml.rels")
+        .map(|s| parse_workbook_rels(&s))
+        .unwrap_or_default();
+    let wb_xml = read_zip_string(&mut zip, "xl/workbook.xml")
+        .ok_or("Missing xl/workbook.xml in .xlsx")?;
+    let sheet_defs = parse_workbook_sheets(&wb_xml, &rels);
     let mut sheets = Vec::new();
-    for (idx, (sname, rid)) in sheet_defs.iter().enumerate() {
-        let target = rid_map
-            .get(rid)
-            .cloned()
-            .unwrap_or_else(|| format!("worksheets/sheet{}.xml", idx + 1));
-        let full_target = if target.starts_with('/') {
-            target.trim_start_matches('/').to_string()
-        } else if target.starts_with("xl/") {
-            target
-        } else {
-            format!("xl/{target}")
-        };
-        if let Some(ws_xml) = read_entry(&mut archive, &full_target) {
-            let rows = parse_worksheet(&ws_xml, &shared);
-            let csv = rows_to_csv(&rows);
-            sheets.push(XlsxSheet {
-                name: sname.clone(),
-                rows,
-                csv,
-            });
-        }
+    for (sname, spath) in sheet_defs {
+        let rows = read_zip_string(&mut zip, &spath)
+            .map(|s| parse_worksheet(&s, &shared))
+            .unwrap_or_else(|| vec![vec![String::new(); 6]; 10]);
+        sheets.push(XlsxSheet { name: sname, rows, cached: None, styles: None });
     }
-
-    // Fallback if workbook.xml didn't list sheets
     if sheets.is_empty() {
-        if let Some(ws_xml) = read_entry(&mut archive, "xl/worksheets/sheet1.xml") {
-            let rows = parse_worksheet(&ws_xml, &shared);
-            let csv = rows_to_csv(&rows);
-            sheets.push(XlsxSheet {
-                name: "Sheet1".to_string(),
-                rows,
-                csv,
-            });
-        }
+        sheets.push(XlsxSheet { name: "Sheet1".to_string(), rows: vec![vec![String::new(); 6]; 10], cached: None, styles: None });
     }
-
-    Ok(XlsxWorkbook {
-        path: path.to_string(),
-        name: name.to_string(),
-        sheets,
-    })
+    Ok(XlsxWorkbook { path: path.to_string(), name: name.to_string(), sheets })
 }
 
-pub fn build_xlsx_bytes(sheets: &[XlsxSheetInput]) -> Result<Vec<u8>, String> {
-    let effective: Vec<XlsxSheetInput> = if sheets.is_empty() {
-        vec![XlsxSheetInput {
-            name: "Sheet1".to_string(),
-            rows: vec![],
-        }]
+pub fn write_xlsx_bytes(sheets: &[XlsxSheet]) -> Result<Vec<u8>, String> {
+    let sheets: Vec<XlsxSheet> = if sheets.is_empty() {
+        vec![XlsxSheet { name: "Sheet1".to_string(), rows: vec![vec![String::new()]], cached: None, styles: None }]
     } else {
         sheets.to_vec()
     };
 
-    let mut shared_strings: Vec<String> = Vec::new();
-    let mut shared_idx: BTreeMap<String, usize> = BTreeMap::new();
+    let mut shared: Vec<String> = Vec::new();
+    let mut shared_map: HashMap<String, usize> = HashMap::new();
     let mut intern = |s: &str| -> usize {
-        if let Some(&i) = shared_idx.get(s) {
-            i
-        } else {
-            let i = shared_strings.len();
-            shared_strings.push(s.to_string());
-            shared_idx.insert(s.to_string(), i);
-            i
+        if let Some(&idx) = shared_map.get(s) {
+            return idx;
         }
+        let idx = shared.len();
+        shared.push(s.to_string());
+        shared_map.insert(s.to_string(), idx);
+        idx
     };
 
-    let mut sheet_xmls: Vec<String> = Vec::with_capacity(effective.len());
-    for sheet in &effective {
-        let mut sd = String::new();
+    let mut sheet_xmls: Vec<String> = Vec::with_capacity(sheets.len());
+    for sheet in &sheets {
+        let mut x = String::from(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#,
+        );
         for (ri, row) in sheet.rows.iter().enumerate() {
-            sd.push_str(&format!("<row r=\"{}\">", ri + 1));
+            let has_any = row.iter().any(|c| !c.is_empty());
+            if !has_any {
+                continue;
+            }
+            x.push_str(&format!(r#"<row r="{}">"#, ri + 1));
             for (ci, cell) in row.iter().enumerate() {
-                let cref = format!("{}{}", index_to_col_letters(ci), ri + 1);
                 if cell.is_empty() {
                     continue;
                 }
-                if cell.trim().parse::<f64>().is_ok()
-                    && !cell.starts_with('0')
-                    || cell == "0"
-                {
-                    sd.push_str(&format!("<c r=\"{cref}\"><v>{}</v></c>", cell.trim()));
+                let cref = format!("{}{}", index_to_col_letters(ci), ri + 1);
+                let is_bold = sheet
+                    .styles
+                    .as_ref()
+                    .and_then(|m| m.get(&format!("{ri}:{ci}")))
+                    .and_then(|st| st.get("bold"))
+                    .and_then(|b| b.as_bool())
+                    .unwrap_or(false);
+                let style_attr = if is_bold { r#" s="1""# } else { "" };
+
+                if let Some(formula) = cell.strip_prefix('=') {
+                    let cached_val = sheet
+                        .cached
+                        .as_ref()
+                        .and_then(|cr| cr.get(ri))
+                        .and_then(|r| r.get(ci))
+                        .map(|s| s.as_str())
+                        .unwrap_or("");
+                    if !cached_val.is_empty() && cached_val.parse::<f64>().is_ok() {
+                        x.push_str(&format!(
+                            r#"<c r="{cref}"{style_attr}><f>{}</f><v>{}</v></c>"#,
+                            xml_escape(formula),
+                            xml_escape(cached_val)
+                        ));
+                    } else if !cached_val.is_empty() {
+                        x.push_str(&format!(
+                            r#"<c r="{cref}" t="str"{style_attr}><f>{}</f><v>{}</v></c>"#,
+                            xml_escape(formula),
+                            xml_escape(cached_val)
+                        ));
+                    } else {
+                        x.push_str(&format!(r#"<c r="{cref}"{style_attr}><f>{}</f></c>"#, xml_escape(formula)));
+                    }
+                } else if cell.eq_ignore_ascii_case("TRUE") || cell.eq_ignore_ascii_case("FALSE") {
+                    let b = if cell.eq_ignore_ascii_case("TRUE") { "1" } else { "0" };
+                    x.push_str(&format!(r#"<c r="{cref}" t="b"{style_attr}><v>{b}</v></c>"#));
+                } else if cell.trim().parse::<f64>().is_ok() && !cell.starts_with('0') || cell == "0" {
+                    x.push_str(&format!(r#"<c r="{cref}"{style_attr}><v>{}</v></c>"#, xml_escape(cell.trim())));
                 } else {
                     let si = intern(cell);
-                    sd.push_str(&format!("<c r=\"{cref}\" t=\"s\"><v>{si}</v></c>"));
+                    x.push_str(&format!(r#"<c r="{cref}" t="s"{style_attr}><v>{si}</v></c>"#));
                 }
             }
-            sd.push_str("</row>");
+            x.push_str("</row>");
         }
-        sheet_xmls.push(format!(
-            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{sd}</sheetData></worksheet>"#
-        ));
+        x.push_str("</sheetData></worksheet>");
+        sheet_xmls.push(x);
     }
 
-    let mut ct_overrides = String::new();
-    let mut wb_sheets = String::new();
-    let mut wb_rels = String::new();
-    for (idx, sheet) in effective.iter().enumerate() {
-        let n = idx + 1;
-        ct_overrides.push_str(&format!(
-            r#"  <Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#
-        ));
-        let clean_name = xml_escape(if sheet.name.is_empty() { "Sheet" } else { &sheet.name });
-        wb_sheets.push_str(&format!(
-            r#"    <sheet name="{clean_name}" sheetId="{n}" r:id="rId{n}"/>"#
-        ));
-        wb_rels.push_str(&format!(
-            r#"  <Relationship Id="rId{n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{n}.xml"/>"#
-        ));
+    let mut content_types = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>"#,
+    );
+    let mut wb_rels = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdStrings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>"#,
+    );
+    let mut wb_xml = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>"#,
+    );
+    for (i, s) in sheets.iter().enumerate() {
+        let n = i + 1;
+        content_types.push_str(&format!(r#"<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#));
+        wb_rels.push_str(&format!(r#"<Relationship Id="rId{n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{n}.xml"/>"#));
+        wb_xml.push_str(&format!(r#"<sheet name="{}" sheetId="{n}" r:id="rId{n}"/>"#, xml_escape(&s.name)));
     }
-    let ss_rid = effective.len() + 1;
-    wb_rels.push_str(&format!(
-        r#"  <Relationship Id="rId{ss_rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>"#
-    ));
+    content_types.push_str("</Types>");
+    wb_rels.push_str("</Relationships>");
+    wb_xml.push_str("</sheets></workbook>");
 
-    let content_types = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
-{ct_overrides}
-</Types>"#
+    let mut ss_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="{}" uniqueCount="{}">"#,
+        shared.len(),
+        shared.len()
     );
-
-    let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>"#;
-
-    let workbook_xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>
-{wb_sheets}
-  </sheets>
-</workbook>"#
-    );
-
-    let wb_rels_xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-{wb_rels}
-</Relationships>"#
-    );
-
-    let mut ss_items = String::new();
-    for s in &shared_strings {
-        ss_items.push_str(&format!("<si><t xml:space=\"preserve\">{}</t></si>", xml_escape(s)));
+    for s in &shared {
+        ss_xml.push_str(&format!(r#"<si><t xml:space="preserve">{}</t></si>"#, xml_escape(s)));
     }
-    let shared_xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="{}" uniqueCount="{}">{ss_items}</sst>"#,
-        shared_strings.len(),
-        shared_strings.len()
-    );
+    ss_xml.push_str("</sst>");
 
-    let mut cursor = Cursor::new(Vec::new());
+    let styles_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>"#;
+    let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
+
+    let mut buf = Cursor::new(Vec::new());
     {
-        let mut zip = ZipWriter::new(&mut cursor);
+        let mut zw = ZipWriter::new(&mut buf);
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
         for (name, data) in [
             ("[Content_Types].xml", content_types.as_bytes()),
             ("_rels/.rels", root_rels.as_bytes()),
-            ("xl/workbook.xml", workbook_xml.as_bytes()),
-            ("xl/_rels/workbook.xml.rels", wb_rels_xml.as_bytes()),
-            ("xl/sharedStrings.xml", shared_xml.as_bytes()),
+            ("xl/_rels/workbook.xml.rels", wb_rels.as_bytes()),
+            ("xl/workbook.xml", wb_xml.as_bytes()),
+            ("xl/styles.xml", styles_xml.as_bytes()),
+            ("xl/sharedStrings.xml", ss_xml.as_bytes()),
         ] {
-            zip.start_file(name, opts)
-                .map_err(|e| format!("Zip write failed ({name}): {e}"))?;
-            zip.write_all(data)
-                .map_err(|e| format!("Zip write data failed ({name}): {e}"))?;
+            zw.start_file(name, opts).map_err(|e| e.to_string())?;
+            zw.write_all(data).map_err(|e| e.to_string())?;
         }
-        for (idx, xml) in sheet_xmls.iter().enumerate() {
-            let sname = format!("xl/worksheets/sheet{}.xml", idx + 1);
-            zip.start_file(&sname, opts)
-                .map_err(|e| format!("Zip write failed ({sname}): {e}"))?;
-            zip.write_all(xml.as_bytes())
-                .map_err(|e| format!("Zip write data failed ({sname}): {e}"))?;
+        for (i, sx) in sheet_xmls.iter().enumerate() {
+            zw.start_file(format!("xl/worksheets/sheet{}.xml", i + 1), opts).map_err(|e| e.to_string())?;
+            zw.write_all(sx.as_bytes()).map_err(|e| e.to_string())?;
         }
-        zip.finish().map_err(|e| format!("Zip finish failed: {e}"))?;
+        zw.finish().map_err(|e| e.to_string())?;
     }
-    Ok(cursor.into_inner())
+    Ok(buf.into_inner())
 }
 
+/* ============================================================================
+ * 2. WORD (.docx) — Rich Structured OOXML Reader & Writer
+ * ============================================================================ */
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct DocxRun {
+    pub text: String,
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default)]
+    pub italic: bool,
+    #[serde(default)]
+    pub underline: bool,
+    #[serde(default)]
+    pub strike: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct DocxBlock {
+    pub kind: String, // "paragraph" | "heading1" | "heading2" | "heading3" | "bullet" | "numbered" | "table"
+    #[serde(default)]
+    pub align: String, // "left" | "center" | "right"
+    #[serde(default)]
+    pub runs: Vec<DocxRun>,
+    #[serde(default)]
+    pub rows: Vec<Vec<String>>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct DocxDocument {
+    pub path: String,
+    pub name: String,
+    pub blocks: Vec<DocxBlock>,
+    pub text: String,
+    pub paragraphs: usize,
+    pub tables: usize,
+}
+
+pub fn read_docx_bytes(bytes: &[u8], path: &str, name: &str) -> Result<DocxDocument, String> {
+    let mut zip = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| format!("Invalid .docx archive: {e}"))?;
+    let xml = read_zip_string(&mut zip, "word/document.xml")
+        .ok_or("Missing word/document.xml in .docx")?;
+
+    let mut reader = Reader::from_str(&xml);
+    let mut blocks: Vec<DocxBlock> = Vec::new();
+    let mut plain_lines: Vec<String> = Vec::new();
+    let mut paragraphs = 0usize;
+    let mut tables = 0usize;
+
+    let mut in_tbl = false;
+    let mut cur_table_rows: Vec<Vec<String>> = Vec::new();
+    let mut cur_tr: Vec<String> = Vec::new();
+    let mut cur_tc = String::new();
+
+    let mut in_p = false;
+    let mut cur_kind = String::from("paragraph");
+    let mut cur_align = String::from("left");
+    let mut cur_runs: Vec<DocxRun> = Vec::new();
+
+    let mut in_r = false;
+    let mut r_bold = false;
+    let mut r_italic = false;
+    let mut r_underline = false;
+    let mut r_strike = false;
+    let mut r_text = String::new();
+    let mut in_t = false;
+
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let ln = e.local_name();
+                match ln.as_ref() {
+                    "tbl" => {
+                        in_tbl = true;
+                        tables += 1;
+                        cur_table_rows.clear();
+                    }
+                    "tr" if in_tbl => cur_tr.clear(),
+                    "tc" if in_tbl => cur_tc.clear(),
+                    "p" if !in_tbl => {
+                        in_p = true;
+                        paragraphs += 1;
+                        cur_kind = "paragraph".to_string();
+                        cur_align = "left".to_string();
+                        cur_runs.clear();
+                    }
+                    "pStyle" if in_p => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == "val" {
+                                let v = a.value.as_ref().to_lowercase();
+                                if v.contains("heading1") || v == "1" { cur_kind = "heading1".into(); }
+                                else if v.contains("heading2") || v == "2" { cur_kind = "heading2".into(); }
+                                else if v.contains("heading3") || v == "3" { cur_kind = "heading3".into(); }
+                                else if v.contains("listbullet") { cur_kind = "bullet".into(); }
+                                else if v.contains("listnumber") { cur_kind = "numbered".into(); }
+                            }
+                        }
+                    }
+                    "numPr" if in_p => {
+                        if cur_kind == "paragraph" { cur_kind = "bullet".into(); }
+                    }
+                    "jc" if in_p => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == "val" {
+                                let v = a.value.as_ref().to_lowercase();
+                                if v == "center" || v == "right" || v == "left" {
+                                    cur_align = v;
+                                }
+                            }
+                        }
+                    }
+                    "r" if in_p => {
+                        in_r = true;
+                        r_bold = false; r_italic = false; r_underline = false; r_strike = false;
+                        r_text.clear();
+                    }
+                    "b" if in_r => r_bold = true,
+                    "i" if in_r => r_italic = true,
+                    "u" if in_r => r_underline = true,
+                    "strike" if in_r => r_strike = true,
+                    "t" => in_t = true,
+                    _ => {}
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                let ln = e.local_name();
+                match ln.as_ref() {
+                    "pStyle" if in_p => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == "val" {
+                                let v = a.value.as_ref().to_lowercase();
+                                if v.contains("heading1") || v == "1" { cur_kind = "heading1".into(); }
+                                else if v.contains("heading2") || v == "2" { cur_kind = "heading2".into(); }
+                                else if v.contains("heading3") || v == "3" { cur_kind = "heading3".into(); }
+                                else if v.contains("listbullet") { cur_kind = "bullet".into(); }
+                                else if v.contains("listnumber") { cur_kind = "numbered".into(); }
+                            }
+                        }
+                    }
+                    "jc" if in_p => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == "val" {
+                                let v = a.value.as_ref().to_lowercase();
+                                if v == "center" || v == "right" || v == "left" { cur_align = v; }
+                            }
+                        }
+                    }
+                    "b" if in_r => r_bold = true,
+                    "i" if in_r => r_italic = true,
+                    "u" if in_r => r_underline = true,
+                    "strike" if in_r => r_strike = true,
+                    "tab" => {
+                        if in_tbl { cur_tc.push('\t'); }
+                        else if in_r { r_text.push('\t'); }
+                    }
+                    "br" => {
+                        if in_tbl { cur_tc.push(' '); }
+                        else if in_r { r_text.push('\n'); }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Event::Text(e)) if in_t => {
+                let t = e.xml_content(Default::default()); {
+                    if in_tbl { cur_tc.push_str(&t); }
+                    else if in_r { r_text.push_str(&t); }
+                }
+            }
+            Ok(Event::End(e)) => {
+                let ln = e.local_name();
+                match ln.as_ref() {
+                    "t" => in_t = false,
+                    "r" if in_r => {
+                        if !r_text.is_empty() {
+                            cur_runs.push(DocxRun {
+                                text: r_text.clone(),
+                                bold: r_bold,
+                                italic: r_italic,
+                                underline: r_underline,
+                                strike: r_strike,
+                            });
+                        }
+                        in_r = false;
+                    }
+                    "p" if in_p && !in_tbl => {
+                        let line_txt: String = cur_runs.iter().map(|r| r.text.as_str()).collect();
+                        plain_lines.push(line_txt);
+                        blocks.push(DocxBlock {
+                            kind: cur_kind.clone(),
+                            align: cur_align.clone(),
+                            runs: cur_runs.clone(),
+                            rows: Vec::new(),
+                        });
+                        in_p = false;
+                    }
+                    "tc" if in_tbl => {
+                        cur_tr.push(cur_tc.trim().to_string());
+                        cur_tc.clear();
+                    }
+                    "tr" if in_tbl => {
+                        plain_lines.push(cur_tr.join(" | "));
+                        cur_table_rows.push(cur_tr.clone());
+                        cur_tr.clear();
+                    }
+                    "tbl" if in_tbl => {
+                        blocks.push(DocxBlock {
+                            kind: "table".to_string(),
+                            align: "left".to_string(),
+                            runs: Vec::new(),
+                            rows: cur_table_rows.clone(),
+                        });
+                        in_tbl = false;
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    Ok(DocxDocument {
+        path: path.to_string(),
+        name: name.to_string(),
+        blocks,
+        text: plain_lines.join("\n"),
+        paragraphs,
+        tables,
+    })
+}
+
+pub fn write_docx_blocks(blocks: &[DocxBlock]) -> Result<Vec<u8>, String> {
+    let mut body = String::new();
+    for blk in blocks {
+        if blk.kind == "table" {
+            body.push_str(r#"<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="999999"/><w:left w:val="single" w:sz="4" w:color="999999"/><w:bottom w:val="single" w:sz="4" w:color="999999"/><w:right w:val="single" w:sz="4" w:color="999999"/><w:insideH w:val="single" w:sz="4" w:color="CCCCCC"/><w:insideV w:val="single" w:sz="4" w:color="CCCCCC"/></w:tblBorders></w:tblPr>"#);
+            for row in &blk.rows {
+                body.push_str("<w:tr>");
+                for cell in row {
+                    body.push_str(&format!(
+                        r#"<w:tc><w:p><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p></w:tc>"#,
+                        xml_escape(cell)
+                    ));
+                }
+                body.push_str("</w:tr>");
+            }
+            body.push_str("</w:tbl>");
+            continue;
+        }
+
+        body.push_str("<w:p><w:pPr>");
+        match blk.kind.as_str() {
+            "heading1" => body.push_str(r#"<w:pStyle w:val="Heading1"/>"#),
+            "heading2" => body.push_str(r#"<w:pStyle w:val="Heading2"/>"#),
+            "heading3" => body.push_str(r#"<w:pStyle w:val="Heading3"/>"#),
+            "bullet" => body.push_str(r#"<w:pStyle w:val="ListBullet"/>"#),
+            "numbered" => body.push_str(r#"<w:pStyle w:val="ListNumber"/>"#),
+            _ => {}
+        }
+        if blk.align == "center" || blk.align == "right" {
+            body.push_str(&format!(r#"<w:jc w:val="{}"/>"#, blk.align));
+        }
+        body.push_str("</w:pPr>");
+
+        let runs = if blk.runs.is_empty() {
+            vec![DocxRun::default()]
+        } else {
+            blk.runs.clone()
+        };
+        for run in runs {
+            body.push_str("<w:r>");
+            if run.bold || run.italic || run.underline || run.strike {
+                body.push_str("<w:rPr>");
+                if run.bold { body.push_str("<w:b/>"); }
+                if run.italic { body.push_str("<w:i/>"); }
+                if run.underline { body.push_str(r#"<w:u w:val="single"/>"#); }
+                if run.strike { body.push_str("<w:strike/>"); }
+                body.push_str("</w:rPr>");
+            }
+            body.push_str(&format!(r#"<w:t xml:space="preserve">{}</w:t></w:r>"#, xml_escape(&run.text)));
+        }
+        body.push_str("</w:p>");
+    }
+
+    let doc_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}<w:sectPr/></w:body></w:document>"#
+    );
+    let styles_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="36"/><w:color w:val="1F4E79"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="28"/><w:color w:val="2E75B5"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="ListNumber"><w:name w:val="List Number"/><w:basedOn w:val="Normal"/></w:style></w:styles>"#;
+    let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>"#;
+    let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+    let doc_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>"#;
+
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut zw = ZipWriter::new(&mut buf);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        for (name, data) in [
+            ("[Content_Types].xml", content_types.as_bytes()),
+            ("_rels/.rels", root_rels.as_bytes()),
+            ("word/_rels/document.xml.rels", doc_rels.as_bytes()),
+            ("word/styles.xml", styles_xml.as_bytes()),
+            ("word/document.xml", doc_xml.as_bytes()),
+        ] {
+            zw.start_file(name, opts).map_err(|e| e.to_string())?;
+            zw.write_all(data).map_err(|e| e.to_string())?;
+        }
+        zw.finish().map_err(|e| e.to_string())?;
+    }
+    Ok(buf.into_inner())
+}
+
+pub fn write_docx_bytes(text: &str) -> Result<Vec<u8>, String> {
+    let blocks: Vec<DocxBlock> = text
+        .lines()
+        .map(|l| DocxBlock {
+            kind: "paragraph".into(),
+            align: "left".into(),
+            runs: vec![DocxRun { text: l.to_string(), ..Default::default() }],
+            rows: Vec::new(),
+        })
+        .collect();
+    write_docx_blocks(&blocks)
+}
+
+/* ============================================================================
+ * JSON-over-stdio Helper Protocol
+ * ============================================================================ */
 
 #[derive(Deserialize)]
 struct HelperReq {
     action: String,
-    #[serde(default)]
     payload: serde_json::Value,
     #[serde(default)]
     app_dir: String,
@@ -846,9 +812,9 @@ struct HelperResp {
 }
 
 fn read_req() -> Result<HelperReq, String> {
-    let mut buf = String::new();
-    std::io::stdin().read_to_string(&mut buf).map_err(|e| format!("stdin read error: {e}"))?;
-    serde_json::from_str(&buf).map_err(|e| format!("invalid json request: {e}"))
+    let mut s = String::new();
+    std::io::stdin().read_to_string(&mut s).map_err(|e| format!("stdin read failed: {e}"))?;
+    serde_json::from_str(&s).map_err(|e| format!("invalid helper request JSON: {e}"))
 }
 
 fn write_resp(res: Result<serde_json::Value, String>) {
@@ -861,37 +827,43 @@ fn write_resp(res: Result<serde_json::Value, String>) {
     }
 }
 
-
 fn dispatch(req: HelperReq) -> Result<serde_json::Value, String> {
     let _ = &req.app_dir;
     match req.action.as_str() {
-        "open_docx" => {
-            let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
-            let bytes = std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?;
-            let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path).to_string();
-            let doc = parse_docx_bytes(&bytes, path, &name)?;
-            serde_json::to_value(doc).map_err(|e| e.to_string())
-        }
-        "save_docx" => {
-            let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
-            let text = req.payload.get("text").and_then(|v| v.as_str()).ok_or("Missing text")?;
-            let bytes = build_docx_bytes(text)?;
-            std::fs::write(path, &bytes).map_err(|e| format!("Cannot write {path}: {e}"))?;
-            Ok(serde_json::json!({ "bytes": bytes.len() }))
-        }
         "open_xlsx" => {
             let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
             let bytes = std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?;
             let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path).to_string();
-            let wb = parse_xlsx_bytes(&bytes, path, &name)?;
+            let wb = read_xlsx_bytes(&bytes, path, &name)?;
             serde_json::to_value(wb).map_err(|e| e.to_string())
         }
         "save_xlsx" => {
             let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
-            let sheets: Vec<XlsxSheetInput> = serde_json::from_value(
-                req.payload.get("sheets").cloned().unwrap_or(serde_json::json!([]))
-            ).map_err(|e| format!("Invalid sheets: {e}"))?;
-            let bytes = build_xlsx_bytes(&sheets)?;
+            let sheets: Vec<XlsxSheet> = serde_json::from_value(
+                req.payload.get("sheets").cloned().ok_or("Missing sheets")?,
+            )
+            .map_err(|e| format!("Invalid sheets: {e}"))?;
+            let bytes = write_xlsx_bytes(&sheets)?;
+            std::fs::write(path, &bytes).map_err(|e| format!("Cannot write {path}: {e}"))?;
+            Ok(serde_json::json!({ "bytes": bytes.len() }))
+        }
+        "open_docx" => {
+            let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
+            let bytes = std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?;
+            let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path).to_string();
+            let doc = read_docx_bytes(&bytes, path, &name)?;
+            serde_json::to_value(doc).map_err(|e| e.to_string())
+        }
+        "save_docx" => {
+            let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
+            let bytes = if let Some(bval) = req.payload.get("blocks") {
+                let blocks: Vec<DocxBlock> = serde_json::from_value(bval.clone())
+                    .map_err(|e| format!("Invalid blocks: {e}"))?;
+                write_docx_blocks(&blocks)?
+            } else {
+                let text = req.payload.get("text").and_then(|v| v.as_str()).ok_or("Missing blocks or text")?;
+                write_docx_bytes(text)?
+            };
             std::fs::write(path, &bytes).map_err(|e| format!("Cannot write {path}: {e}"))?;
             Ok(serde_json::json!({ "bytes": bytes.len() }))
         }
@@ -909,36 +881,75 @@ mod tests {
     use super::*;
 
     #[test]
-    fn docx_roundtrip_headings_paragraphs_and_table() {
-        let md = "# HexPad v2.3.0 Report\n\nHello Word & <XML>!\n\n| Name | Role |\n| --- | --- |\n| Alice | Editor |\n| Bob | Reviewer |";
-        let bytes = build_docx_bytes(md).expect("build_docx_bytes");
-        assert!(bytes.len() > 200);
-        let parsed = parse_docx_bytes(&bytes, "test.docx", "test.docx").expect("parse_docx_bytes");
-        assert_eq!(parsed.tables, 1);
-        assert!(parsed.paragraphs >= 2);
-        assert!(parsed.text.contains("# HexPad v2.3.0 Report"));
-        assert!(parsed.text.contains("| Alice | Editor |"));
+    fn xlsx_formulas_and_multisheet_roundtrip() {
+        let sheets = vec![
+            XlsxSheet {
+                name: "Budget".into(),
+                rows: vec![
+                    vec!["Item".into(), "Amount".into(), "Active".into()],
+                    vec!["Server".into(), "120".into(), "TRUE".into()],
+                    vec!["Domain".into(), "30".into(), "TRUE".into()],
+                    vec!["Total".into(), "=SUM(B2:B3)".into(), "FALSE".into()],
+                ],
+                cached: Some(vec![
+                    vec!["Item".into(), "Amount".into(), "Active".into()],
+                    vec!["Server".into(), "120".into(), "TRUE".into()],
+                    vec!["Domain".into(), "30".into(), "TRUE".into()],
+                    vec!["Total".into(), "150".into(), "FALSE".into()],
+                ]),
+                styles: None,
+            },
+            XlsxSheet {
+                name: "Notes".into(),
+                rows: vec![vec!["Status".into(), "Ready".into()]],
+                cached: None,
+                styles: None,
+            },
+        ];
+        let bytes = write_xlsx_bytes(&sheets).expect("write_xlsx_bytes");
+        let wb = read_xlsx_bytes(&bytes, "budget.xlsx", "budget.xlsx").expect("read_xlsx_bytes");
+        assert_eq!(wb.sheets.len(), 2);
+        assert_eq!(wb.sheets[0].name, "Budget");
+        assert_eq!(wb.sheets[0].rows[3][1], "=SUM(B2:B3)");
+        assert_eq!(wb.sheets[0].rows[1][2], "TRUE");
+        assert_eq!(wb.sheets[1].rows[0][1], "Ready");
     }
 
     #[test]
-    fn xlsx_roundtrip_multiple_sheets_and_types() {
-        let sheets = vec![
-            XlsxSheetInput {
-                name: "Inventory".to_string(),
+    fn docx_rich_blocks_and_table_roundtrip() {
+        let blocks = vec![
+            DocxBlock {
+                kind: "heading1".into(),
+                align: "left".into(),
+                runs: vec![DocxRun { text: "Project Proposal".into(), bold: true, ..Default::default() }],
+                rows: vec![],
+            },
+            DocxBlock {
+                kind: "paragraph".into(),
+                align: "center".into(),
+                runs: vec![
+                    DocxRun { text: "Normal ".into(), ..Default::default() },
+                    DocxRun { text: "BoldItalic".into(), bold: true, italic: true, underline: true, strike: false },
+                ],
+                rows: vec![],
+            },
+            DocxBlock {
+                kind: "table".into(),
+                align: "left".into(),
+                runs: vec![],
                 rows: vec![
-                    vec!["Item".to_string(), "Qty".to_string(), "Price".to_string()],
-                    vec!["HexPad Pro".to_string(), "12".to_string(), "49.5".to_string()],
+                    vec!["Metric".into(), "Value".into()],
+                    vec!["Core Size".into(), "4.5 MB".into()],
                 ],
             },
-            XlsxSheetInput {
-                name: "Notes".to_string(),
-                rows: vec![vec!["Version".to_string(), "2.3.0".to_string()]],
-            },
         ];
-        let bytes = build_xlsx_bytes(&sheets).expect("build_xlsx_bytes");
-        let wb = parse_xlsx_bytes(&bytes, "test.xlsx", "test.xlsx").expect("parse_xlsx_bytes");
-        assert_eq!(wb.sheets.len(), 2);
-        assert_eq!(wb.sheets[0].name, "Inventory");
-        assert_eq!(wb.sheets[1].rows[0][1], "2.3.0");
+        let bytes = write_docx_blocks(&blocks).expect("write_docx_blocks");
+        let doc = read_docx_bytes(&bytes, "proposal.docx", "proposal.docx").expect("read_docx_bytes");
+        assert_eq!(doc.blocks.len(), 3);
+        assert_eq!(doc.blocks[0].kind, "heading1");
+        assert_eq!(doc.blocks[1].align, "center");
+        assert!(doc.blocks[1].runs[1].bold && doc.blocks[1].runs[1].italic && doc.blocks[1].runs[1].underline);
+        assert_eq!(doc.blocks[2].kind, "table");
+        assert_eq!(doc.blocks[2].rows[1][1], "4.5 MB");
     }
 }

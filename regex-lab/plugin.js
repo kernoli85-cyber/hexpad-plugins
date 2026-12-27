@@ -8,16 +8,16 @@ api.registerDockPanel({
   render(host, ctx) {
     host.innerHTML = `
       <div class="v220-dock-form">
-        <label class="v220-lbl">Pattern</label>
+        <label class="v220-lbl">${api.t("Pattern")}</label>
         <div class="v220-row">
           <input id="rx-pat" class="v220-inp" placeholder="(\\w+)@(\\w+\\.\\w+)" value="\\b[A-Za-z_][A-Za-z0-9_]*\\b" />
           <input id="rx-flags" class="v220-inp v220-inp-sm" value="gm" title="Flags (g, i, m, s, u)" />
         </div>
-        <label class="v220-lbl">Replacement (optional)</label>
+        <label class="v220-lbl">${api.t("Replacement (optional)")}</label>
         <input id="rx-rep" class="v220-inp" placeholder="$1" />
         <div class="v220-row">
-          <button class="v220-btn v220-btn-primary" id="rx-run">Test on Active Tab</button>
-          <button class="v220-btn" id="rx-apply">Replace in Tab</button>
+          <button class="v220-btn v220-btn-primary" id="rx-run">${api.t("Test on Active Tab")}</button>
+          <button class="v220-btn" id="rx-apply">${api.t("Replace in Tab")}</button>
         </div>
         <div id="rx-status" class="v220-muted">Ready — tests against the active editor document.</div>
         <div id="rx-matches" class="v220-list"></div>
