@@ -1,69 +1,99 @@
-// HexPad Official Plugin: Local Offline OCR v2.5.0 (Docked + Toolbar Quick-Button + Drag&Drop/Paste)
-const OCR_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5V3a1 1 0 0 1 1-1h2M11 2h2a1 1 0 0 1 1 1v2M14 11v2a1 1 0 0 1-1 1h-2M5 14H3a1 1 0 0 1-1-1v-2"/><path d="M5 6h6M5 9h6M5 12h4"/></svg>';
+// HexPad Official Modular Plugin: Local Offline OCR v2.6.0
+// 100% Cross-Platform Offline Neural OCR (PP-OCRv5 Latin + ocrs DBNet) + RAM-only Screen Snipping
+
+const OCR_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 10h8M8 14h5"/></svg>';
+
+let activeSnipRunner = null;
 
 api.registerDockPanel({
   id: "local-ocr",
-  title: api.t("Local OCR"),
+  title: api.t("Local Offline OCR"),
   icon: "👁",
   side: "right",
-  defaultSize: 380,
   render(host, ctx) {
     host.innerHTML = `
-      <div class="v220-dock-form" id="ocr-root">
-        <div id="ocr-st" class="v220-muted" style="padding:6px 8px;border:1px solid var(--border);border-radius:5px;background:var(--panel)">${api.t("Checking local OCR engine…")}</div>
-        <div class="v220-row">
-          <button type="button" class="v220-btn v220-btn-primary" id="ocr-pick">${api.t("Recognize Image…")}</button>
-          <button type="button" class="v220-btn" id="ocr-dl">${api.t("Download Models")}</button>
+      <div style="display:flex;flex-direction:column;gap:8px;height:100%">
+        <div id="ocr-status" class="v220-muted" style="font-size:11.5px;line-height:1.45">${api.t("Checking local OCR engine…")}</div>
+        <div class="v220-row" style="flex-wrap:wrap;gap:6px">
+          <button id="ocr-snip" class="v220-btn primary" title="${api.t("Capture screen region directly into RAM (no file saved)")}">✂ ${api.t("Screen Snip (RAM)")}</button>
+          <button id="ocr-pick" class="v220-btn">${api.t("Pick Image…")}</button>
+          <button id="ocr-dl" class="v220-btn" style="display:none">${api.t("Download Models (~10 MB)")}</button>
         </div>
-        <div id="ocr-drop" class="v220-empty-sm" style="cursor:pointer;user-select:none">
-          ${api.t("Drop an image here, paste a screenshot (Ctrl+V), or click to pick a file…")}
+        <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;cursor:pointer;user-select:none">
+          <input id="ocr-autocopy" type="checkbox" checked />
+          <span>${api.t("Auto-copy OCR result to clipboard")}</span>
+        </label>
+        <input id="ocr-file" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" style="display:none" />
+        <div id="ocr-drop" style="border:1.5px dashed var(--border);border-radius:8px;padding:12px;text-align:center;cursor:pointer;font-size:12px;color:var(--muted)">
+          ${api.t("Drop an image here, click to browse, or press Ctrl+V to paste a screenshot")}
         </div>
-        <input type="file" id="ocr-file-inp" accept="image/png,image/jpeg,image/webp,image/bmp" style="display:none" />
-        <textarea id="ocr-out" class="v220-ta" style="flex:1 1 160px;min-height:140px" placeholder="${api.t("Recognized text will appear here…")}"></textarea>
-        <div class="v220-row">
-          <button type="button" class="v220-btn v220-btn-primary" id="ocr-tab">${api.t("Open as New Tab")}</button>
-          <button type="button" class="v220-btn" id="ocr-copy">${api.t("Copy")}</button>
-          <button type="button" class="v220-btn" id="ocr-insert">${api.t("Insert at Cursor")}</button>
+        <div id="ocr-preview-wrap" style="display:none;max-height:130px;overflow:hidden;border:1px solid var(--border);border-radius:6px;background:var(--panel);text-align:center">
+          <img id="ocr-preview" style="max-width:100%;max-height:126px;object-fit:contain;vertical-align:middle" />
+        </div>
+        <textarea id="ocr-out" class="v220-input" style="flex:1;min-height:140px;font-family:var(--mono);font-size:12px;resize:none" placeholder="${api.t("Recognized text will appear here…")}"></textarea>
+        <div class="v220-row" style="flex-wrap:wrap;gap:6px">
+          <button id="ocr-tab" class="v220-btn primary">${api.t("Open in New Tab")}</button>
+          <button id="ocr-copy" class="v220-btn">${api.t("Copy")}</button>
+          <button id="ocr-insert" class="v220-btn">${api.t("Insert at Cursor")}</button>
+          <button id="ocr-clear" class="v220-btn">${api.t("Clear")}</button>
         </div>
       </div>
     `;
 
-    const stEl = host.querySelector("#ocr-st");
-    const outEl = host.querySelector("#ocr-out");
-    const dlBtn = host.querySelector("#ocr-dl");
+    const stEl = host.querySelector("#ocr-status");
+    const snipBtn = host.querySelector("#ocr-snip");
     const pickBtn = host.querySelector("#ocr-pick");
+    const dlBtn = host.querySelector("#ocr-dl");
+    const autoCopyEl = host.querySelector("#ocr-autocopy");
+    const fileInp = host.querySelector("#ocr-file");
     const dropEl = host.querySelector("#ocr-drop");
-    const fileInp = host.querySelector("#ocr-file-inp");
+    const prevWrap = host.querySelector("#ocr-preview-wrap");
+    const prevImg = host.querySelector("#ocr-preview");
+    const outEl = host.querySelector("#ocr-out");
+
+    const showResult = async (res) => {
+      outEl.value = res.text || "";
+      const extras = [];
+      if (res.dark_mode_inverted) extras.push("Dark-Mode Invert");
+      if (res.scale_factor && res.scale_factor > 1.05) extras.push(res.scale_factor.toFixed(1) + "×");
+      const meta = extras.length ? " · " + extras.join(" · ") : "";
+      stEl.textContent = `${res.engine_used}${meta} · ${res.line_count} ${api.t("lines")} · ${res.word_count} ${api.t("words")} · ${res.elapsed_ms} ms`;
+      if (autoCopyEl.checked && outEl.value) {
+        try {
+          await navigator.clipboard.writeText(outEl.value);
+          ctx.toast(api.t("OCR complete & copied to clipboard"), "ok");
+          return;
+        } catch { /* fallback toast below */ }
+      }
+      ctx.toast(`${api.t("OCR complete")}: ${res.word_count} ${api.t("words")}`, "ok");
+    };
 
     const check = async () => {
       try {
-        const st = await api.invokeHelper("status", {});
-        const totalSz = (st.detection_size || 0) + (st.recognition_size || 0);
-        if (st.models_ready) {
-          stEl.innerHTML = `<strong style="color:var(--accent)">● ${api.t("Models Ready (Offline)")}</strong><br><span>${api.esc(st.engine)} · ${api.humanBytes(totalSz)}</span>`;
-          dlBtn.textContent = api.t("Re-download Models");
+        const s = await api.invokeHelper("status", {});
+        if (s.models_ready && s.latin_rec_ready) {
+          stEl.textContent = `✓ ${s.engine} (${(s.detection_size / 1e6).toFixed(1)} + ${(s.recognition_size / 1e6).toFixed(1)} MB)`;
+          dlBtn.style.display = "none";
+        } else if (s.models_ready && !s.latin_rec_ready) {
+          stEl.textContent = `⚠ ${s.engine}`;
+          dlBtn.textContent = api.t("Download Models (~10 MB)");
+          dlBtn.style.display = "inline-flex";
         } else {
-          stEl.innerHTML = `<strong>○ ${api.t("Models not downloaded yet (~12 MB)")}</strong><br><span>${api.esc(st.engine)}</span>`;
-          dlBtn.textContent = api.t("Download Models");
+          stEl.textContent = `${api.t("Models not cached yet")} (${s.platform}). ${api.t("Click Download once (~10 MB) for 100% offline PP-OCRv5 Latin OCR.")}`;
+          dlBtn.style.display = "inline-flex";
         }
       } catch (e) {
-        stEl.textContent = api.t("Helper status:") + " " + String(e);
+        stEl.textContent = String(e);
       }
     };
 
-    const showResult = (res) => {
-      outEl.value = res.text || "";
-      const ms = res.elapsed_ms ?? res.duration_ms ?? 0;
-      const lines = res.line_count ?? (Array.isArray(res.lines) ? res.lines.length : 0);
-      const words = res.word_count ?? 0;
-      stEl.innerHTML = `<strong style="color:var(--accent)">✓ ${api.t("OCR complete")}</strong> · ${ms} ms · ${lines} ${api.t("lines")} · ${words} ${api.t("words")} (${res.width || 0}×${res.height || 0})`;
-    };
-
-    const recognizeBase64 = async (dataUrl, label) => {
-      stEl.textContent = api.t("Running offline OCR…") + (label ? " (" + label + ")" : "");
+    const runBase64 = async (dataUrl) => {
+      prevImg.src = dataUrl;
+      prevWrap.style.display = "block";
+      stEl.textContent = api.t("Running local PP-OCRv5 neural OCR…");
       try {
         const res = await api.invokeHelper("recognize_base64", { base64_data: dataUrl });
-        showResult(res);
+        await showResult(res);
       } catch (e) {
         stEl.textContent = String(e);
         ctx.toast(String(e), "error");
@@ -71,21 +101,43 @@ api.registerDockPanel({
     };
 
     const readBlobFile = (file) => {
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") void recognizeBase64(reader.result, file.name);
-      };
-      reader.readAsDataURL(file);
+      const fr = new FileReader();
+      fr.onload = () => runBase64(String(fr.result || ""));
+      fr.readAsDataURL(file);
     };
+
+    const runScreenSnip = async () => {
+      if (!api.captureScreenRegion) {
+        ctx.toast(api.t("Screen snipping requires HexPad v2.6.0 desktop app"), "error");
+        return;
+      }
+      snipBtn.disabled = true;
+      stEl.textContent = api.t("Select a region on screen (Esc to cancel)…");
+      try {
+        const dataUrl = await api.captureScreenRegion();
+        if (!dataUrl) {
+          stEl.textContent = api.t("Screen snip cancelled");
+          return;
+        }
+        await runBase64(dataUrl);
+      } catch (e) {
+        stEl.textContent = String(e);
+        ctx.toast(String(e), "error");
+      } finally {
+        snipBtn.disabled = false;
+      }
+    };
+    activeSnipRunner = runScreenSnip;
+
+    snipBtn.addEventListener("click", runScreenSnip);
 
     dlBtn.addEventListener("click", async () => {
       dlBtn.disabled = true;
-      stEl.textContent = api.t("Downloading OCR models (~12 MB)…");
+      stEl.textContent = api.t("Downloading PP-OCRv5 Latin models (~10 MB)…");
       try {
-        await api.invokeHelper("download_models", {});
+        await api.invokeHelper("download_models", { force: false });
+        ctx.toast(api.t("OCR models cached — ready for 100% offline use!"), "ok");
         await check();
-        ctx.toast(api.t("OCR models ready!"), "ok");
       } catch (e) {
         stEl.textContent = String(e);
         ctx.toast(String(e), "error");
@@ -95,15 +147,12 @@ api.registerDockPanel({
     });
 
     const pickAndRun = async () => {
-      const p = await api.pickFile(api.t("Select Image for OCR"), [["Images", ["png", "jpg", "jpeg", "webp", "bmp"]]]);
-      if (!p) {
-        if (typeof window.__TAURI_INTERNALS__ === "undefined") fileInp.click();
-        return;
-      }
-      stEl.textContent = api.t("Running offline OCR…");
       try {
+        const p = await api.pickFile(api.t("Select image for OCR"), [["Images", ["png", "jpg", "jpeg", "webp", "bmp"]]]);
+        if (!p) { fileInp.click(); return; }
+        stEl.textContent = api.t("Running local PP-OCRv5 neural OCR…");
         const res = await api.invokeHelper("recognize_file", { path: p });
-        showResult(res);
+        await showResult(res);
       } catch (e) {
         stEl.textContent = String(e);
         ctx.toast(String(e), "error");
@@ -147,10 +196,20 @@ api.registerDockPanel({
       else if (ctx.replaceSelection) ctx.replaceSelection(outEl.value);
       else ctx.openNewTab("ocr-result.txt", outEl.value);
     });
+    host.querySelector("#ocr-clear").addEventListener("click", () => {
+      outEl.value = "";
+      prevWrap.style.display = "none";
+      prevImg.removeAttribute("src");
+    });
 
     check();
   }
 });
+
+const triggerDirectSnip = () => {
+  api.openDockPanel("local-ocr", "right");
+  setTimeout(() => { if (activeSnipRunner) void activeSnipRunner(); }, 60);
+};
 
 api.registerToolbarButton({
   id: "local-ocr",
@@ -162,11 +221,21 @@ api.registerToolbarButton({
 
 api.registerMenuItem({
   menu: "tools",
-  id: "ocr-open",
+  id: "local-ocr-open",
   labelKey: "OCR from Image / Screenshot…",
   icon: "👁",
-  order: 10,
+  order: 20,
   onClick: () => api.openDockPanel("local-ocr", "right"),
 });
 
-api.registerCommand("Plugin: Local Offline OCR (Docked)", () => api.openDockPanel("local-ocr", "right"));
+api.registerMenuItem({
+  menu: "tools",
+  id: "local-ocr-snip",
+  labelKey: "Screen Snip → OCR (RAM)…",
+  icon: "✂",
+  order: 21,
+  onClick: triggerDirectSnip,
+});
+
+api.registerCommand("OCR: Local Offline OCR Panel", () => api.openDockPanel("local-ocr", "right"));
+api.registerCommand("OCR: Screen Snip → OCR (RAM)", triggerDirectSnip);

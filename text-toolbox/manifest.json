@@ -1,7 +1,7 @@
 {
   "id": "text-toolbox",
   "name": "Text Toolbox",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "kind": "js",
   "mode": "dock",
   "category": "Text",

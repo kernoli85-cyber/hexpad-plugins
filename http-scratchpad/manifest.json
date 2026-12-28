@@ -1,7 +1,7 @@
 {
   "id": "http-scratchpad",
   "name": "HTTP / REST Scratchpad (.http)",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "kind": "native",
   "mode": "dock",
   "category": "Developer",

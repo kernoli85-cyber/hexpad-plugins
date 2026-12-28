@@ -2,7 +2,7 @@
   {
     "id": "regex-lab",
     "name": "Regex Lab",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "js",
     "mode": "dock",
     "category": "Developer",
@@ -16,7 +16,7 @@
   {
     "id": "format-converter",
     "name": "Format Converter",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "js",
     "mode": "dock",
     "category": "Data",
@@ -30,7 +30,7 @@
   {
     "id": "csv-tools",
     "name": "CSV Power-Tools",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "js",
     "mode": "dock",
     "category": "Data",
@@ -44,7 +44,7 @@
   {
     "id": "text-toolbox",
     "name": "Text Toolbox",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "js",
     "mode": "dock",
     "category": "Text",
@@ -58,7 +58,7 @@
   {
     "id": "markdown-toc",
     "name": "Markdown Live-TOC & Diagrams",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "js",
     "mode": "dock",
     "category": "Writing",
@@ -75,7 +75,7 @@
   {
     "id": "hex-templates",
     "name": "Hex Structure Templates",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "js",
     "mode": "dock",
     "category": "Binary",
@@ -89,7 +89,7 @@
   {
     "id": "office-studio",
     "name": "Office Studio (.xlsx / .docx)",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "native",
     "mode": "tab",
     "category": "Documents",
@@ -106,7 +106,7 @@
   {
     "id": "pdf-studio",
     "name": "PDF Studio (.pdf)",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "native",
     "mode": "tab",
     "category": "Documents",
@@ -122,21 +122,21 @@
   {
     "id": "local-ocr",
     "name": "Local Offline OCR",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "native",
     "mode": "dock",
     "category": "Documents",
     "icon": "👁",
-    "description": "100% offline neural OCR (ocrs + rten) for PNG/JPG/WebP/BMP images and clipboard screenshots.",
+    "description": "100% offline PP-OCRv5 Latin neural OCR (32 languages incl. DE/EN umlauts, auto Dark-Mode inversion) + RAM-only Screen Snipping.",
     "extensions": [],
     "entry": "plugin.js",
     "helper": "hexpad-plugin-ocr.exe",
-    "size_kb": 2800
+    "size_kb": 8850
   },
   {
     "id": "sqlite-browser",
     "name": "SQLite Browser (.db / .sqlite)",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "native",
     "mode": "tab",
     "category": "Database",
@@ -155,7 +155,7 @@
   {
     "id": "archive-inspector",
     "name": "Archive Inspector (.zip / .tar.gz)",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "native",
     "mode": "tab",
     "category": "Binary",
@@ -174,7 +174,7 @@
   {
     "id": "http-scratchpad",
     "name": "HTTP / REST Scratchpad (.http)",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "kind": "native",
     "mode": "dock",
     "category": "Developer",

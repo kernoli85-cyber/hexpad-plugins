@@ -1,7 +1,7 @@
 {
   "id": "office-studio",
   "name": "Office Studio (.xlsx / .docx)",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "kind": "native",
   "mode": "tab",
   "category": "Documents",
