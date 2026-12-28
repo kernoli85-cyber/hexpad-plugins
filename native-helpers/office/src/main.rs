@@ -87,10 +87,22 @@ pub struct XlsxWorkbook {
 }
 
 fn read_zip_string<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>, entry: &str) -> Option<String> {
-    let mut f = zip.by_name(entry).ok()?;
-    let mut s = String::new();
-    f.read_to_string(&mut s).ok()?;
-    Some(s)
+    if let Ok(mut f) = zip.by_name(entry) {
+        let mut s = String::new();
+        f.read_to_string(&mut s).ok()?;
+        return Some(s);
+    }
+    let want = entry.to_ascii_lowercase();
+    for i in 0..zip.len() {
+        if let Ok(mut f) = zip.by_index(i) {
+            if f.name().map(|nm| nm.replace('\\', "/").to_ascii_lowercase() == want).unwrap_or(false) {
+                let mut s = String::new();
+                f.read_to_string(&mut s).ok()?;
+                return Some(s);
+            }
+        }
+    }
+    None
 }
 
 
@@ -116,6 +128,7 @@ fn parse_shared_strings(xml: &str) -> Vec<String> {
     let mut reader = Reader::from_str(xml);
     let mut out = Vec::new();
     let mut in_si = false;
+    let mut in_rph = false;
     let mut in_t = false;
     let mut cur = String::new();
     let mut buf = Vec::new();
@@ -125,23 +138,31 @@ fn parse_shared_strings(xml: &str) -> Vec<String> {
                 let name = e.local_name();
                 if name.as_ref() == "si" {
                     in_si = true;
+                    in_rph = false;
                     cur.clear();
-                } else if in_si && name.as_ref() == "t" {
+                } else if in_si && name.as_ref() == "rPh" {
+                    in_rph = true;
+                } else if in_si && !in_rph && name.as_ref() == "t" {
                     in_t = true;
                 }
             }
-            Ok(Event::Text(e)) if in_si && in_t => {
-                let t = e.xml_content(Default::default()); {
-                    cur.push_str(&t);
-                }
+            Ok(Event::Text(e)) if in_si && !in_rph && in_t => {
+                let t = e.xml_content(Default::default());
+                cur.push_str(&t);
+            }
+            Ok(Event::GeneralRef(e)) if in_si && !in_rph && in_t => {
+                cur.push_str(&decode_xml_ref(&e));
             }
             Ok(Event::End(e)) => {
                 let name = e.local_name();
                 if name.as_ref() == "t" {
                     in_t = false;
+                } else if name.as_ref() == "rPh" {
+                    in_rph = false;
                 } else if name.as_ref() == "si" {
                     out.push(cur.clone());
                     in_si = false;
+                    in_rph = false;
                 }
             }
             Ok(Event::Eof) | Err(_) => break,
@@ -168,7 +189,9 @@ fn parse_workbook_rels(xml: &str) -> HashMap<String, String> {
                     else if k.as_ref() == "Target" { target = v; }
                 }
                 if !id.is_empty() && !target.is_empty() {
-                    let norm = target.trim_start_matches('/').to_string();
+                    let mut norm = target.replace('\\', "/");
+                    while norm.starts_with("../") { norm = norm[3..].to_string(); }
+                    let norm = norm.trim_start_matches('/').to_string();
                     let full = if norm.starts_with("xl/") { norm } else { format!("xl/{norm}") };
                     map.insert(id, full);
                 }
@@ -958,6 +981,30 @@ mod tests {
         assert_eq!(wb.sheets[0].rows[0][1], "0.5");
         assert_eq!(wb.sheets[0].rows[0][2], r#"=WENN(B1>0;"Hoch";"OK")"#);
         assert_eq!(wb.sheets[0].rows[1][2], r#"=SUMMEWENN(A1:A2;"A";B1:B2)"#);
+    }
+
+    #[test]
+    fn xlsx_shared_strings_entities_and_whole_col_formula() {
+        let ss = r#"<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>A &amp; B &lt;3&gt;</t></si><si><r><t>Part 1 </t></r><r><t>&quot;Part 2&quot;</t></r><rPh sb="0" eb="1"><t>IGNORED</t></rPh></si></sst>"#;
+        let parsed = parse_shared_strings(ss);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0], "A & B <3>");
+        assert_eq!(parsed[1], "Part 1 \"Part 2\"");
+
+        let sheets = vec![XlsxSheet {
+            name: "Plan".into(),
+            rows: vec![
+                vec!["Kategorie".into(), "A & B".into(), "100".into(), "".into(), "=SUM(C:C)".into()],
+                vec!["Posten".into(), "Test".into(), "50.5".into(), "".into(), "=E1-25.5".into()],
+            ],
+            cached: None,
+            styles: None,
+        }];
+        let bytes = write_xlsx_bytes(&sheets).expect("write");
+        let wb = read_xlsx_bytes(&bytes, "plan.xlsx", "plan.xlsx").expect("read");
+        assert_eq!(wb.sheets[0].rows[0][1], "A & B");
+        assert_eq!(wb.sheets[0].rows[0][4], "=SUM(C:C)");
+        assert_eq!(wb.sheets[0].rows[1][4], "=E1-25.5");
     }
 
     #[test]

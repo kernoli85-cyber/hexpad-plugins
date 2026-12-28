@@ -598,13 +598,7 @@ api.registerMenuItem({
   onClick: () => void openPdfViaDialog(),
 });
 
-api.registerToolbarButton({
-  id: "pdf-studio",
-  titleKey: "PDF Studio",
-  iconSvg: PDF_ICON_SVG,
-  order: 20,
-  onClick: () => void openPdfViaDialog(),
-});
+// v2.6.4: Pure file-handler plugin — opens .pdf seamlessly via File -> Open & Drag-and-Drop (no quick button).
 
 api.registerCommand("Plugin: PDF Studio (.pdf)", () => {
   api.openPluginViewTab({ viewId: "pdf-viewer", name: "Document.pdf", badge: "PDF" });

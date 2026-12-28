@@ -86,3 +86,6 @@ api.registerContextMenu({
   action: () => api.openDockPanel("markdown-toc", "right")
 });
 api.registerCommand("Plugin: Markdown Live-TOC & Diagrams (Docked)", () => api.openDockPanel("markdown-toc", "right"));
+
+const MDTOC_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h2M6.5 4h7M4.5 8h2M8.5 8h5M4.5 12h2M8.5 12h5"/></svg>';
+api.registerToolbarButton({ id: "markdown-toc", titleKey: "Markdown Live-TOC", iconSvg: MDTOC_ICON_SVG, order: 90, onClick: () => api.openDockPanel("markdown-toc", "right") });

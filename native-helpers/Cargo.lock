@@ -1154,7 +1154,7 @@ dependencies = [
 
 [[package]]
 name = "hexpad-plugin-ocr"
-version = "2.6.3"
+version = "2.6.2"
 dependencies = [
  "base64 0.23.1",
  "image",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "hexpad-plugin-office"
-version = "2.6.3"
+version = "2.6.2"
 dependencies = [
  "quick-xml 0.42.0",
  "serde",

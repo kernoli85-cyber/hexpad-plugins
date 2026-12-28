@@ -63,4 +63,4 @@ async function openArchiveViaDialog() {
 }
 
 api.registerMenuItem({ menu: "file.openSpecial", id: "open-archive", labelKey: "Open Archive…", icon: "📦", order: 40, onClick: () => void openArchiveViaDialog() });
-api.registerToolbarButton({ id: "archive-inspector", titleKey: "Archive Inspector", iconSvg: ARCHIVE_ICON_SVG, order: 50, onClick: () => void openArchiveViaDialog() });
+// v2.6.4: Pure file-handler plugin — opens .zip/.tar/.tgz seamlessly via File -> Open & Drag-and-Drop (no quick button).

@@ -87,3 +87,6 @@ api.registerContextMenu({
   action: () => api.openDockPanel("hex-templates", "right")
 });
 api.registerCommand("Plugin: Hex Structure Templates (Docked)", () => api.openDockPanel("hex-templates", "right"));
+
+const HEXTPL_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="8,1.8 13.5,5 13.5,11 8,14.2 2.5,11 2.5,5"/><path d="M8 1.8v12.4M2.5 5l11 6M13.5 5l-11 6" opacity="0.55"/></svg>';
+api.registerToolbarButton({ id: "hex-templates", titleKey: "Hex Structure Templates", iconSvg: HEXTPL_ICON_SVG, order: 95, onClick: () => api.openDockPanel("hex-templates", "right") });

@@ -60,6 +60,32 @@ function colIndex(letters) {
   for (const ch of letters.toUpperCase()) idx = idx * 26 + (ch.charCodeAt(0) - 64);
   return idx - 1;
 }
+function parseColOnly(ref) {
+  const m = /^\$?([A-Za-z]+)$/.exec(String(ref || "").trim());
+  if (!m) return null;
+  const c = colIndex(m[1]);
+  return c >= 0 ? c : null;
+}
+function parseRowOnly(tok) {
+  if (!tok) return null;
+  if (tok.type === "num" && Number.isInteger(tok.val) && tok.val >= 1) return tok.val - 1;
+  if (tok.type === "ident") {
+    const m = /^\$?(\d+)$/.exec(String(tok.val || "").trim());
+    if (m) { const r = parseInt(m[1], 10) - 1; return r >= 0 ? r : null; }
+  }
+  return null;
+}
+function resolveColRange(sheetObj, c1, c2) {
+  const maxR = Math.max(0, (sheetObj && sheetObj.rows ? sheetObj.rows.length : 1) - 1);
+  return { r1: 0, c1: Math.min(c1, c2), r2: maxR, c2: Math.max(c1, c2) };
+}
+function resolveRowRange(sheetObj, r1, r2) {
+  let maxC = 0;
+  if (sheetObj && sheetObj.rows) {
+    for (const row of sheetObj.rows) if (row && row.length > maxC) maxC = row.length;
+  }
+  return { r1: Math.min(r1, r2), c1: 0, r2: Math.max(r1, r2), c2: Math.max(0, maxC - 1) };
+}
 function parseCellRef(ref) {
   const m = /^\$?([A-Za-z]+)\$?(\d+)$/.exec(ref.trim());
   if (!m) return null;
@@ -546,7 +572,17 @@ function evalFormulaExpr(wb, activeSheet, expr, visiting) {
 
   function parsePrimary() {
     const t = peek();
-    if (t.type === "num") { next(); return t.val; }
+    if (t.type === "num") {
+      next();
+      if (peek().type === ":" && Number.isInteger(t.val) && t.val >= 1) {
+        next();
+        const r2 = parseRowOnly(next());
+        if (r2 === null) throw new FormulaError("#REF!");
+        const b = resolveRowRange(activeSheet, t.val - 1, r2);
+        return resolveRangeMatrix(activeSheet, b.r1, b.c1, b.r2, b.c2);
+      }
+      return t.val;
+    }
     if (t.type === "str") { next(); return t.val; }
     if (t.type === "(") {
       next();
@@ -563,9 +599,28 @@ function evalFormulaExpr(wb, activeSheet, expr, visiting) {
         const targetSheet = findSheetByName(wb, t.val);
         if (!targetSheet) throw new FormulaError("#REF!");
         const refTok = next();
+        const r1Only = parseRowOnly(refTok);
+        if (r1Only !== null && peek().type === ":") {
+          next();
+          const r2Only = parseRowOnly(next());
+          if (r2Only === null) throw new FormulaError("#REF!");
+          const b = resolveRowRange(targetSheet, r1Only, r2Only);
+          return resolveRangeMatrix(targetSheet, b.r1, b.c1, b.r2, b.c2);
+        }
         if (refTok.type !== "ident") throw new FormulaError("#REF!");
         const p1 = parseCellRef(refTok.val);
-        if (!p1) throw new FormulaError("#REF!");
+        if (!p1) {
+          const c1Only = parseColOnly(refTok.val);
+          if (c1Only !== null && peek().type === ":") {
+            next();
+            const refTok2 = next();
+            const c2Only = refTok2.type === "ident" ? parseColOnly(refTok2.val) : null;
+            if (c2Only === null) throw new FormulaError("#REF!");
+            const b = resolveColRange(targetSheet, c1Only, c2Only);
+            return resolveRangeMatrix(targetSheet, b.r1, b.c1, b.r2, b.c2);
+          }
+          throw new FormulaError("#REF!");
+        }
         if (peek().type === ":") {
           next();
           const refTok2 = next();
@@ -642,6 +697,25 @@ function evalFormulaExpr(wb, activeSheet, expr, visiting) {
             return resolveRangeMatrix(activeSheet, p1.r, p1.c, p2.r, p2.c);
           }
           return evalCellRaw(wb, activeSheet, p1.r, p1.c, visiting);
+        }
+        if (peek().type === ":") {
+          const c1Only = parseColOnly(t.val);
+          if (c1Only !== null) {
+            next();
+            const refTok2 = next();
+            const c2Only = refTok2.type === "ident" ? parseColOnly(refTok2.val) : null;
+            if (c2Only === null) throw new FormulaError("#REF!");
+            const b = resolveColRange(activeSheet, c1Only, c2Only);
+            return resolveRangeMatrix(activeSheet, b.r1, b.c1, b.r2, b.c2);
+          }
+          const r1Only = parseRowOnly(t);
+          if (r1Only !== null) {
+            next();
+            const r2Only = parseRowOnly(next());
+            if (r2Only === null) throw new FormulaError("#REF!");
+            const b = resolveRowRange(activeSheet, r1Only, r2Only);
+            return resolveRangeMatrix(activeSheet, b.r1, b.c1, b.r2, b.c2);
+          }
         }
       }
       throw new FormulaError("#NAME?");
@@ -741,7 +815,7 @@ api.registerView({
             <table class="ox-grid" id="ox-table"></table>
           </div>
           <div class="ox-sheets" id="ox-sheets">
-            ${wb.sheets.map((s, i) => `<button type="button" class="ox-stab ${i === activeIdx ? "active" : ""}" data-si="${i}"><span>${api.escapeHtml(s.name)}</span>${wb.sheets.length > 1 ? `<span class="ox-stab-x" data-del-si="${i}" title="Delete sheet">✕</span>` : ""}</button>`).join("")}
+            ${wb.sheets.map((s, i) => `<button type="button" class="ox-stab ${i === activeIdx ? "active" : ""}" data-si="${i}"><span>${api.esc(s.name)}</span>${wb.sheets.length > 1 ? `<span class="ox-stab-x" data-del-si="${i}" title="Delete sheet">✕</span>` : ""}</button>`).join("")}
             <button type="button" class="v220-btn" id="ox-add-sheet">+ ${api.t("Sheet")}</button>
           </div>
         </div>
@@ -1589,10 +1663,4 @@ api.registerMenuItem({
   onClick: () => void openOfficeViaDialog(),
 });
 
-api.registerToolbarButton({
-  id: "office-studio",
-  titleKey: "Office Studio",
-  iconSvg: OFFICE_ICON_SVG,
-  order: 30,
-  onClick: () => void openOfficeViaDialog(),
-});
+// v2.6.4: Pure file-handler plugin — opens .xlsx/.docx seamlessly via File -> Open & Drag-and-Drop (no quick button).

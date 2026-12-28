@@ -80,3 +80,6 @@ api.registerDockPanel({
   }
 });
 api.registerCommand("Plugin: Format Converter (Docked)", () => api.openDockPanel("format-converter", "right"));
+
+const FMT_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 3.5C3.5 3.5 3 4 3 5v1.8c0 .7-.4 1.2-1 1.2.6 0 1 .5 1 1.2V11c0 1 .5 1.5 1.5 1.5"/><path d="M11.5 3.5c1 0 1.5.5 1.5 1.5v1.8c0 .7.4 1.2 1 1.2-.6 0-1 .5-1 1.2V11c0 1-.5 1.5-1.5 1.5"/><path d="M6 7h4M8.5 5.5L10 7 8.5 8.5M10 10H6M7.5 8.5L6 10l1.5 1.5"/></svg>';
+api.registerToolbarButton({ id: "format-converter", titleKey: "Format Converter", iconSvg: FMT_ICON_SVG, order: 80, onClick: () => api.openDockPanel("format-converter", "right") });
