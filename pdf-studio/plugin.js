@@ -590,15 +590,6 @@ api.registerFileHandler({
 });
 
 api.registerMenuItem({
-  menu: "file",
-  id: "open-pdf",
-  labelKey: "Open PDF…",
-  icon: "📄",
-  order: 10,
-  onClick: () => void openPdfViaDialog(),
-});
-
-api.registerMenuItem({
   menu: "file.openSpecial",
   id: "open-pdf-special",
   labelKey: "Open PDF…",

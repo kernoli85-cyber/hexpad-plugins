@@ -219,14 +219,6 @@ api.registerToolbarButton({
   onClick: () => api.openDockPanel("local-ocr", "right"),
 });
 
-api.registerMenuItem({
-  menu: "tools",
-  id: "local-ocr-open",
-  labelKey: "OCR from Image / Screenshot…",
-  icon: "👁",
-  order: 20,
-  onClick: () => api.openDockPanel("local-ocr", "right"),
-});
 
 api.registerMenuItem({
   menu: "tools",

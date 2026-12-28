@@ -93,6 +93,25 @@ fn read_zip_string<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>, entry: &str
     Some(s)
 }
 
+
+fn decode_xml_ref(e: &quick_xml::events::BytesRef<'_>) -> String {
+    let raw: &str = e.as_ref();
+    match raw {
+        "lt" => "<".to_string(),
+        "gt" => ">".to_string(),
+        "amp" => "&".to_string(),
+        "quot" => "\"".to_string(),
+        "apos" => "'".to_string(),
+        s if s.starts_with("#x") || s.starts_with("#X") => {
+            u32::from_str_radix(&s[2..], 16).ok().and_then(char::from_u32).map(|c| c.to_string()).unwrap_or_default()
+        }
+        s if s.starts_with('#') => {
+            s[1..].parse::<u32>().ok().and_then(char::from_u32).map(|c| c.to_string()).unwrap_or_default()
+        }
+        _ => format!("&{raw};"),
+    }
+}
+
 fn parse_shared_strings(xml: &str) -> Vec<String> {
     let mut reader = Reader::from_str(xml);
     let mut out = Vec::new();
@@ -252,6 +271,11 @@ fn parse_worksheet(xml: &str, shared: &[String]) -> Vec<Vec<String>> {
                     else if in_v || in_t { val_buf.push_str(&t); }
                 }
             }
+            Ok(Event::GeneralRef(e)) => {
+                let t = decode_xml_ref(&e);
+                if in_f { formula_buf.push_str(&t); }
+                else if in_v || in_t { val_buf.push_str(&t); }
+            }
             Ok(Event::End(e)) => {
                 let ln = e.local_name();
                 match ln.as_ref() {
@@ -394,7 +418,10 @@ pub fn write_xlsx_bytes(sheets: &[XlsxSheet]) -> Result<Vec<u8>, String> {
                 } else if cell.eq_ignore_ascii_case("TRUE") || cell.eq_ignore_ascii_case("FALSE") {
                     let b = if cell.eq_ignore_ascii_case("TRUE") { "1" } else { "0" };
                     x.push_str(&format!(r#"<c r="{cref}" t="b"{style_attr}><v>{b}</v></c>"#));
-                } else if cell.trim().parse::<f64>().is_ok() && !cell.starts_with('0') || cell == "0" {
+                } else if {
+                    let t = cell.trim();
+                    t.parse::<f64>().is_ok() && (!t.starts_with('0') || t == "0" || t.starts_with("0."))
+                } {
                     x.push_str(&format!(r#"<c r="{cref}"{style_attr}><v>{}</v></c>"#, xml_escape(cell.trim())));
                 } else {
                     let si = intern(cell);
@@ -913,6 +940,24 @@ mod tests {
         assert_eq!(wb.sheets[0].rows[3][1], "=SUM(B2:B3)");
         assert_eq!(wb.sheets[0].rows[1][2], "TRUE");
         assert_eq!(wb.sheets[1].rows[0][1], "Ready");
+    }
+
+    #[test]
+    fn xlsx_formula_entities_and_decimals_roundtrip() {
+        let sheets = vec![XlsxSheet {
+            name: "Umsatz".into(),
+            rows: vec![
+                vec!["A".into(), "0.5".into(), "=WENN(B1>0;\"Hoch\";\"OK\")".into()],
+                vec!["B".into(), "75.5".into(), "=SUMMEWENN(A1:A2;\"A\";B1:B2)".into()],
+            ],
+            cached: None,
+            styles: None,
+        }];
+        let bytes = write_xlsx_bytes(&sheets).expect("write");
+        let wb = read_xlsx_bytes(&bytes, "test.xlsx", "test.xlsx").expect("read");
+        assert_eq!(wb.sheets[0].rows[0][1], "0.5");
+        assert_eq!(wb.sheets[0].rows[0][2], r#"=WENN(B1>0;"Hoch";"OK")"#);
+        assert_eq!(wb.sheets[0].rows[1][2], r#"=SUMMEWENN(A1:A2;"A";B1:B2)"#);
     }
 
     #[test]

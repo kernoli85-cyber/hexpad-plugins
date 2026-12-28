@@ -54,5 +54,4 @@ api.registerCommand("Plugin: HTTP / REST Scratchpad (Docked)", () => api.openDoc
 
 
 const HTTP_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.8"/><path d="M2.5 8h11M8 2.2c1.8 1.6 2.6 3.7 2.6 5.8S9.8 12.2 8 13.8M8 2.2C6.2 3.8 5.4 5.9 5.4 8s.8 4.2 2.6 5.8"/></svg>';
-api.registerMenuItem({ menu: "tools", id: "http-scratchpad", labelKey: "HTTP / REST Scratchpad", icon: "🌐", order: 20, onClick: () => api.openDockPanel("http-scratchpad", "right") });
 api.registerToolbarButton({ id: "http-scratchpad", titleKey: "HTTP / REST Scratchpad", iconSvg: HTTP_ICON_SVG, order: 60, onClick: () => api.openDockPanel("http-scratchpad", "right") });

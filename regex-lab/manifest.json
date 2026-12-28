@@ -1,7 +1,7 @@
 {
   "id": "regex-lab",
   "name": "Regex Lab",
-  "version": "2.6.1",
+  "version": "2.6.2",
   "kind": "js",
   "mode": "dock",
   "category": "Developer",

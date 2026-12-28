@@ -74,6 +74,31 @@ pub struct ScreenCaptureResult {
     pub base64_png: String,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct MonitorCaptureFrame {
+    pub index: usize,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale_factor: f32,
+    pub is_primary: bool,
+    pub base64_png: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct MultiScreenCaptureResult {
+    pub monitors: Vec<MonitorCaptureFrame>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct CropPngResult {
+    pub width: u32,
+    pub height: u32,
+    pub base64_png: String,
+}
+
 fn ocr_models_dir_for(base: &Path) -> PathBuf {
     let dir = base.join("ocr-models");
     let _ = std::fs::create_dir_all(&dir);
@@ -678,6 +703,21 @@ fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, Stri
 
 /* ---------- Cross-Platform RAM-Only Screen Capture (Zero Disk Writes) ---------- */
 
+fn encode_rgba_png_fast(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    use image::ImageEncoder;
+    let mut png_bytes: Vec<u8> = Vec::with_capacity(((width as usize) * (height as usize)) / 3);
+    let encoder = PngEncoder::new_with_quality(
+        &mut png_bytes,
+        CompressionType::Fast,
+        FilterType::Sub,
+    );
+    encoder
+        .write_image(rgba, width, height, image::ExtendedColorType::Rgba8)
+        .map_err(|e| format!("In-memory PNG encode failed: {e}"))?;
+    Ok(png_bytes)
+}
+
 fn capture_screen_to_ram(monitor_index: Option<usize>) -> Result<ScreenCaptureResult, String> {
     let monitors = xcap::Monitor::all().map_err(|e| format!("Screen capture enumeration failed: {e}"))?;
     if monitors.is_empty() {
@@ -697,11 +737,7 @@ fn capture_screen_to_ram(monitor_index: Option<usize>) -> Result<ScreenCaptureRe
     let width = rgba.width();
     let height = rgba.height();
     let monitor_name = mon.name().unwrap_or_else(|_| "Primary Display".to_string());
-
-    let mut png_bytes: Vec<u8> = Vec::with_capacity((width * height) as usize / 2);
-    DynamicImage::ImageRgba8(rgba)
-        .write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)
-        .map_err(|e| format!("In-memory PNG encode failed: {e}"))?;
+    let png_bytes = encode_rgba_png_fast(width, height, rgba.as_raw())?;
     let base64_png = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
 
     Ok(ScreenCaptureResult {
@@ -709,6 +745,105 @@ fn capture_screen_to_ram(monitor_index: Option<usize>) -> Result<ScreenCaptureRe
         height,
         monitor_name,
         base64_png,
+    })
+}
+
+fn capture_all_screens_to_ram() -> Result<MultiScreenCaptureResult, String> {
+    let monitors = xcap::Monitor::all().map_err(|e| format!("Screen capture enumeration failed: {e}"))?;
+    if monitors.is_empty() {
+        return Err("No displays detected for screen capture".to_string());
+    }
+    let mut frames = Vec::with_capacity(monitors.len());
+    let mut last_err: Option<String> = None;
+    for (idx, mon) in monitors.iter().enumerate() {
+        match mon.capture_image() {
+            Ok(rgba) => {
+                let width = rgba.width();
+                let height = rgba.height();
+                if width == 0 || height == 0 {
+                    continue;
+                }
+                let x = mon.x().unwrap_or(0);
+                let y = mon.y().unwrap_or(0);
+                let scale_factor = mon.scale_factor().unwrap_or(1.0);
+                let is_primary = mon.is_primary().unwrap_or(idx == 0);
+                let name = mon
+                    .name()
+                    .ok()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| format!("Display {}", idx + 1));
+                let png_bytes = encode_rgba_png_fast(width, height, rgba.as_raw())?;
+                let base64_png = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+                frames.push(MonitorCaptureFrame {
+                    index: frames.len(),
+                    name,
+                    x,
+                    y,
+                    width,
+                    height,
+                    scale_factor: if scale_factor > 0.0 { scale_factor } else { 1.0 },
+                    is_primary,
+                    base64_png,
+                });
+            }
+            Err(e) => {
+                last_err = Some(format!("Monitor {} capture failed: {e}", idx + 1));
+            }
+        }
+    }
+    if frames.is_empty() {
+        return Err(last_err.unwrap_or_else(|| "Failed to capture any monitor".to_string()));
+    }
+    Ok(MultiScreenCaptureResult { monitors: frames })
+}
+
+pub fn clamp_crop_rect(
+    img_w: u32,
+    img_h: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+) -> Result<(u32, u32, u32, u32), String> {
+    if img_w == 0 || img_h == 0 {
+        return Err("Cannot crop an empty image".to_string());
+    }
+    let cx = x.min(img_w.saturating_sub(1));
+    let cy = y.min(img_h.saturating_sub(1));
+    let max_w = img_w.saturating_sub(cx);
+    let max_h = img_h.saturating_sub(cy);
+    let cw = w.max(1).min(max_w);
+    let ch = h.max(1).min(max_h);
+    if cw == 0 || ch == 0 {
+        return Err("Crop rectangle is empty".to_string());
+    }
+    Ok((cx, cy, cw, ch))
+}
+
+fn crop_png_in_ram(
+    base64_png: &str,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> Result<CropPngResult, String> {
+    let raw = match base64_png.find(",") {
+        Some(pos) if base64_png[..pos].contains("base64") => &base64_png[pos + 1..],
+        _ => base64_png,
+    };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(raw.trim())
+        .map_err(|e| format!("Invalid base64 image data: {e}"))?;
+    let img = image::load_from_memory(&bytes)
+        .map_err(|e| format!("Failed to decode PNG in RAM: {e}"))?;
+    let (cx, cy, cw, ch) = clamp_crop_rect(img.width(), img.height(), x, y, width, height)?;
+    let cropped = img.crop_imm(cx, cy, cw, ch).to_rgba8();
+    let out_bytes = encode_rgba_png_fast(cw, ch, cropped.as_raw())?;
+    let out_b64 = base64::engine::general_purpose::STANDARD.encode(&out_bytes);
+    Ok(CropPngResult {
+        width: cw,
+        height: ch,
+        base64_png: out_b64,
     })
 }
 
@@ -798,6 +933,22 @@ fn dispatch(req: HelperReq) -> Result<serde_json::Value, String> {
             let cap = capture_screen_to_ram(idx)?;
             serde_json::to_value(cap).map_err(|e| e.to_string())
         }
+        "capture_all_screens" => {
+            let cap = capture_all_screens_to_ram()?;
+            serde_json::to_value(cap).map_err(|e| e.to_string())
+        }
+        "crop_png" => {
+            let b64 = req.payload.get("base64_png").and_then(|v| v.as_str()).unwrap_or("");
+            if b64.is_empty() {
+                return Err("Missing 'base64_png' payload".to_string());
+            }
+            let x = req.payload.get("x").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let y = req.payload.get("y").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let width = req.payload.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let height = req.payload.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let cropped = crop_png_in_ram(b64, x, y, width, height)?;
+            serde_json::to_value(cropped).map_err(|e| e.to_string())
+        }
         other => Err(format!("Unknown ocr action: {other}")),
     }
 }
@@ -830,5 +981,30 @@ mod tests {
         assert!(p[0] > 200);
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn crop_png_roundtrip_and_clamping() {
+        // 100x60 RGBA test image: left half red, right half blue
+        let mut rgba = image::RgbaImage::new(100, 60);
+        for y in 0..60 {
+            for x in 0..100 {
+                let px = if x < 50 { image::Rgba([220, 20, 20, 255]) } else { image::Rgba([20, 40, 230, 255]) };
+                rgba.put_pixel(x, y, px);
+            }
+        }
+        let png = encode_rgba_png_fast(100, 60, rgba.as_raw()).expect("encode");
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&png);
+
+        // Crop right quadrant (blue) with intentional out-of-bounds width/height to verify clamping
+        let res = crop_png_in_ram(&b64, 60, 10, 80, 90).expect("crop");
+        assert_eq!(res.width, 40);
+        assert_eq!(res.height, 50);
+
+        let dec_bytes = base64::engine::general_purpose::STANDARD.decode(&res.base64_png).expect("decode b64");
+        let dec_img = image::load_from_memory(&dec_bytes).expect("decode png").to_rgba8();
+        assert_eq!(dec_img.width(), 40);
+        assert_eq!(dec_img.height(), 50);
+        assert_eq!(dec_img.get_pixel(10, 10), &image::Rgba([20, 40, 230, 255]));
     }
 }

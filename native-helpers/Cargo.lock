@@ -1133,7 +1133,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hexpad-plugin-archive"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -1145,7 +1145,7 @@ dependencies = [
 
 [[package]]
 name = "hexpad-plugin-http"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1154,7 +1154,7 @@ dependencies = [
 
 [[package]]
 name = "hexpad-plugin-ocr"
-version = "2.6.0"
+version = "2.6.2"
 dependencies = [
  "base64 0.23.1",
  "image",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "hexpad-plugin-office"
-version = "2.5.0"
+version = "2.6.2"
 dependencies = [
  "quick-xml 0.42.0",
  "serde",
@@ -1179,7 +1179,7 @@ dependencies = [
 
 [[package]]
 name = "hexpad-plugin-pdf"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "base64 0.22.1",
  "lopdf",
@@ -1189,7 +1189,7 @@ dependencies = [
 
 [[package]]
 name = "hexpad-plugin-sqlite"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "base64 0.23.1",
  "rusqlite",

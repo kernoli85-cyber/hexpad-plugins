@@ -1,7 +1,7 @@
 {
   "id": "hex-templates",
   "name": "Hex Structure Templates",
-  "version": "2.6.1",
+  "version": "2.6.2",
   "kind": "js",
   "mode": "dock",
   "category": "Binary",
