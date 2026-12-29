@@ -775,6 +775,79 @@ fn capture_all_screens_to_ram() -> Result<MultiScreenCaptureResult, String> {
     Ok(MultiScreenCaptureResult { monitors: frames })
 }
 
+/// Makes the helper per-monitor DPI aware so GDI coordinates are physical pixels.
+fn ensure_dpi_aware() {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn SetProcessDpiAwarenessContext(value: isize) -> i32;
+        }
+        // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        unsafe { SetProcessDpiAwarenessContext(-4); }
+    }
+}
+
+fn list_monitors() -> Result<serde_json::Value, String> {
+    ensure_dpi_aware();
+    let monitors = xcap::Monitor::all().map_err(|e| format!("Screen capture enumeration failed: {e}"))?;
+    if monitors.is_empty() {
+        return Err("No displays detected for screen capture".to_string());
+    }
+    let list: Vec<serde_json::Value> = monitors.iter().enumerate().map(|(i, m)| serde_json::json!({
+        "index": i,
+        "id": m.id().unwrap_or(0),
+        "name": m.name().unwrap_or_else(|_| format!("Display {}", i + 1)),
+        "x": m.x().unwrap_or(0),
+        "y": m.y().unwrap_or(0),
+        "width": m.width().unwrap_or(0),
+        "height": m.height().unwrap_or(0),
+        "scale_factor": m.scale_factor().unwrap_or(1.0),
+        "is_primary": m.is_primary().unwrap_or(i == 0),
+    })).collect();
+    Ok(serde_json::json!({ "monitors": list }))
+}
+
+/// Converts a normalized (0..1) selection into monitor-local pixels.
+pub fn normalized_to_rect(w: u32, h: u32, fx: f64, fy: f64, fw: f64, fh: f64) -> Result<(u32, u32, u32, u32), String> {
+    if ![fx, fy, fw, fh].iter().all(|v| v.is_finite()) {
+        return Err("Invalid capture region".to_string());
+    }
+    let px = |f: f64, n: u32| (f.clamp(0.0, 1.0) * n as f64).round() as u32;
+    clamp_crop_rect(w, h, px(fx, w), px(fy, h), px(fw, w), px(fh, h))
+}
+
+/// Captures exactly one region of one monitor, live and in RAM only.
+fn capture_region_to_ram(p: &serde_json::Value) -> Result<ScreenCaptureResult, String> {
+    ensure_dpi_aware();
+    let monitors = xcap::Monitor::all().map_err(|e| format!("Screen capture enumeration failed: {e}"))?;
+    let id = p.get("monitor_id").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+    let idx = p.get("monitor_index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let mon = monitors.iter().find(|m| id != 0 && m.id().ok() == Some(id))
+        .or_else(|| monitors.get(idx))
+        .ok_or("Selected monitor is no longer available")?;
+    let f = |k: &str| p.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let mw = mon.width().map_err(|e| e.to_string())?;
+    let mh = mon.height().map_err(|e| e.to_string())?;
+    let (x, y, w, h) = normalized_to_rect(mw, mh, f("fx"), f("fy"), f("fw"), f("fh"))?;
+    #[cfg(windows)]
+    {
+        #[link(name = "dwmapi")]
+        extern "system" { fn DwmFlush() -> i32; }
+        unsafe { DwmFlush(); }
+    }
+    let mut rgba = mon.capture_region(x, y, w, h).map_err(|e| format!("Monitor capture failed: {e}"))?;
+    for px in rgba.pixels_mut() { px[3] = 255; }
+    let (width, height) = (rgba.width(), rgba.height());
+    let png = encode_rgba_png_fast(width, height, rgba.as_raw())?;
+    Ok(ScreenCaptureResult {
+        width,
+        height,
+        monitor_name: mon.name().unwrap_or_default(),
+        base64_png: base64::engine::general_purpose::STANDARD.encode(&png),
+    })
+}
+
 pub fn clamp_crop_rect(
     img_w: u32,
     img_h: u32,
@@ -916,6 +989,8 @@ fn dispatch(req: HelperReq) -> Result<serde_json::Value, String> {
             let cap = capture_screen_to_ram(idx)?;
             serde_json::to_value(cap).map_err(|e| e.to_string())
         }
+        "list_monitors" => list_monitors(),
+        "capture_region" => serde_json::to_value(capture_region_to_ram(&req.payload)?).map_err(|e| e.to_string()),
         "capture_all_screens" => {
             let cap = capture_all_screens_to_ram()?;
             serde_json::to_value(cap).map_err(|e| e.to_string())
@@ -937,6 +1012,7 @@ fn dispatch(req: HelperReq) -> Result<serde_json::Value, String> {
 }
 
 fn main() {
+    ensure_dpi_aware();
     let res = read_req().and_then(dispatch);
     write_resp(res);
 }
@@ -977,6 +1053,13 @@ mod tests {
         std::fs::write(&bad, b"nope").unwrap();
         assert!(packs::import(&tmp, &bad).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn normalized_region_mapping() {
+        assert_eq!(normalized_to_rect(1920, 1080, 0.25, 0.5, 0.5, 0.25).unwrap(), (480, 540, 960, 270));
+        assert_eq!(normalized_to_rect(100, 100, 0.9, 0.9, 0.5, 0.5).unwrap(), (90, 90, 10, 10));
+        assert!(normalized_to_rect(100, 100, f64::NAN, 0.0, 1.0, 1.0).is_err());
     }
 
     #[test]

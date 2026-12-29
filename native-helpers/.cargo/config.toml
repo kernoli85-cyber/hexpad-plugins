@@ -1,0 +1,4 @@
+[env]
+# whisper.cpp (Dictation): build for a portable AVX2 baseline instead of -march=native.
+GGML_NATIVE = "OFF"
+CMAKE_PROJECT_INCLUDE = { value = "dictation/cmake-optimize.cmake", relative = true }

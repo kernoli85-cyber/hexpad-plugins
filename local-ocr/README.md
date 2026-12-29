@@ -1,6 +1,6 @@
 # Local Offline OCR
 
-**Local Offline OCR** — HexPad plugin · Version 2.8.0
+**Local Offline OCR** — HexPad plugin · Version 2.9.0
 
 Offline neural OCR with optional language packs for many scripts and RAM-only screen snipping.
 
@@ -16,7 +16,7 @@ Tools → Installed Plugins & Panels. Requires HexPad 2.7.0 or newer.
 <details>
 <summary>Deutsch</summary>
 
-**Lokale Offline-OCR** — HexPad-Plugin · Version 2.8.0
+**Lokale Offline-OCR** — HexPad-Plugin · Version 2.9.0
 
 Neuronale Offline-OCR mit optionalen Sprachpaketen für viele Schriften und Bildschirmausschnitt nur im RAM.
 
@@ -34,7 +34,7 @@ Extras → Installierte Plugins & Panels. Erfordert HexPad 2.7.0 oder neuer.
 <details>
 <summary>Français</summary>
 
-**OCR locale hors ligne** — Plugin HexPad · Version 2.8.0
+**OCR locale hors ligne** — Plugin HexPad · Version 2.9.0
 
 OCR neuronal hors ligne avec packs de langue optionnels pour de nombreux scripts et capture d'écran uniquement en RAM.
 
@@ -52,7 +52,7 @@ Outils → Plugins & Panneaux installés. Nécessite HexPad 2.7.0 ou une version
 <details>
 <summary>Español</summary>
 
-**OCR local sin conexión** — Plugin HexPad · Versión 2.8.0
+**OCR local sin conexión** — Plugin HexPad · Versión 2.9.0
 
 OCR neural sin conexión con paquetes de idiomas opcionales para muchos sistemas de escritura y recortes de pantalla que solo usan RAM.
 
@@ -70,7 +70,7 @@ Herramientas → Plugins y paneles instalados. Requiere HexPad 2.7.0 o superior.
 <details>
 <summary>Italiano</summary>
 
-**OCR locale offline** — Plugin HexPad · Versione 2.8.0
+**OCR locale offline** — Plugin HexPad · Versione 2.9.0
 
 OCR neurale offline con pacchetti linguistici opzionali per molti script e screenshot solo in RAM.
 
@@ -88,7 +88,7 @@ Strumenti → Plugin e Pannelli Installati. Richiede HexPad 2.7.0 o versioni suc
 <details>
 <summary>Polski</summary>
 
-**Lokalny OCR offline** — Wtyczka HexPad · Wersja 2.8.0
+**Lokalny OCR offline** — Wtyczka HexPad · Wersja 2.9.0
 
 Offline’owy sieciowy OCR z opcjonalnymi pakietami językowymi dla wielu skryptów i wycinaniem ekranu tylko w RAM.
 
@@ -106,7 +106,7 @@ Narzędzia → Zainstalowane wtyczki i panele. Wymaga HexPad w wersji 2.7.0 lub 
 <details>
 <summary>Nederlands</summary>
 
-**Lokale offline OCR** — HexPad plugin · Versie 2.8.0
+**Lokale offline OCR** — HexPad plugin · Versie 2.9.0
 
 Offline neurale OCR met optionele taalpakketten voor veel scripts en alleen RAM-schermknipsel.
 
@@ -124,7 +124,7 @@ Extra → Geïnstalleerde Plugins & Panelen. Vereist HexPad 2.7.0 of nieuwer.
 <details>
 <summary>Русский</summary>
 
-**Локальный офлайн OCR** — Плагин HexPad · Версия 2.8.0
+**Локальный офлайн OCR** — Плагин HexPad · Версия 2.9.0
 
 Оффлайн нейронный OCR с дополнительными языковыми пакетами для многих систем письма и захватом экрана только в оперативной памяти.
 
@@ -142,7 +142,7 @@ Extra → Geïnstalleerde Plugins & Panelen. Vereist HexPad 2.7.0 of nieuwer.
 <details>
 <summary>中文</summary>
 
-**本地离线 OCR** — HexPad 插件 · 版本 2.8.0
+**本地离线 OCR** — HexPad 插件 · 版本 2.9.0
 
 离线神经 OCR，支持多种脚本的可选语言包和仅 RAM 的屏幕截图。
 
@@ -160,7 +160,7 @@ Extra → Geïnstalleerde Plugins & Panelen. Vereist HexPad 2.7.0 of nieuwer.
 <details>
 <summary>日本語</summary>
 
-**ローカルオフライン OCR** — HexPad プラグイン · バージョン 2.8.0
+**ローカルオフライン OCR** — HexPad プラグイン · バージョン 2.9.0
 
 オフラインニューラルOCR、複数スクリプト用のオプション言語パックとRAMのみのスクリーン切り取り対応。
 
@@ -178,7 +178,7 @@ Extra → Geïnstalleerde Plugins & Panelen. Vereist HexPad 2.7.0 of nieuwer.
 <details>
 <summary>Português</summary>
 
-**OCR local offline** — Plugin HexPad · Versão 2.8.0
+**OCR local offline** — Plugin HexPad · Versão 2.9.0
 
 OCR neural offline com pacotes de idiomas opcionais para vários scripts e captura de tela somente em RAM.
 
@@ -196,7 +196,7 @@ Ferramentas → Plugins & Painéis Instalados. Requer HexPad 2.7.0 ou mais recen
 <details>
 <summary>한국어</summary>
 
-**로컬 오프라인 OCR** — HexPad 플러그인 · 버전 2.8.0
+**로컬 오프라인 OCR** — HexPad 플러그인 · 버전 2.9.0
 
 선택적 언어 팩을 사용하는 오프라인 신경망 OCR과 RAM 전용 화면 캡처.
 
@@ -214,7 +214,7 @@ Ferramentas → Plugins & Painéis Instalados. Requer HexPad 2.7.0 ou mais recen
 <details>
 <summary>Türkçe</summary>
 
-**Yerel Çevrimdışı OCR** — HexPad eklentisi · Sürüm 2.8.0
+**Yerel Çevrimdışı OCR** — HexPad eklentisi · Sürüm 2.9.0
 
 Birçok yazı sistemi için isteğe bağlı dil paketleri ile çevrimdışı sinir ağları OCR ve yalnızca RAM ile ekran yakalama.
 

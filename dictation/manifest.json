@@ -1,0 +1,15 @@
+{
+  "id": "dictation",
+  "name": "Dictation",
+  "version": "1.0.0",
+  "kind": "native",
+  "mode": "dock",
+  "category": "Writing",
+  "icon": "🎙",
+  "description": "Dictate text into the editor with offline speech recognition and automatic punctuation.",
+  "extensions": [],
+  "entry": "plugin.js",
+  "helper": "hexpad-plugin-dictation.exe",
+  "author": "HexPad Official",
+  "min_api": "2.7.1"
+}

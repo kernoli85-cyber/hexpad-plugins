@@ -122,7 +122,7 @@
   {
     "id": "local-ocr",
     "name": "Local Offline OCR",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "kind": "native",
     "mode": "dock",
     "category": "Documents",
@@ -230,5 +230,33 @@
     "entry": "plugin.js",
     "helper": null,
     "size_kb": 40
+  },
+  {
+    "id": "text-reader",
+    "name": "Text Reader",
+    "version": "1.0.0",
+    "kind": "native",
+    "mode": "dock",
+    "category": "Writing",
+    "icon": "🔊",
+    "description": "Read documents aloud with offline system voices, sentence and word highlighting and WAV export.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": "hexpad-plugin-tts.exe",
+    "size_kb": 400
+  },
+  {
+    "id": "dictation",
+    "name": "Dictation",
+    "version": "1.0.0",
+    "kind": "native",
+    "mode": "dock",
+    "category": "Writing",
+    "icon": "🎙",
+    "description": "Dictate text into the editor with offline speech recognition and automatic punctuation.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": "hexpad-plugin-dictation.exe",
+    "size_kb": 4000
   }
 ]

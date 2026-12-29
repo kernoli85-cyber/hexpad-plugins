@@ -12,6 +12,8 @@ hexpad-plugin-ocr
 hexpad-plugin-sqlite
 hexpad-plugin-archive
 hexpad-plugin-http
+hexpad-plugin-tts
+hexpad-plugin-dictation
 
 # Packaged plugin bundles (build artifacts)
 *.hexpad-plugin
