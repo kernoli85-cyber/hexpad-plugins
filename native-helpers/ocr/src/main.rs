@@ -1,9 +1,9 @@
 use base64::Engine as _;
-use image::{imageops, DynamicImage, GenericImageView, ImageFormat, Rgb, RgbImage};
+use image::{imageops, DynamicImage, GenericImageView, Rgb, RgbImage};
+use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use tract_onnx::prelude::*;
 use tract_onnx::tract_hir::infer::Factoid;
 use tract_onnx::tract_hir::internal::DimLike;
@@ -18,23 +18,8 @@ use tract_onnx::tract_hir::internal::DimLike;
  * - Cross-Platform RAM-only Screen Capture (xcap) — Zero Disk Writes!
  * ============================================================================ */
 
-const OCR_DET_URLS: &[&str] = &[
-    "https://huggingface.co/robertknight/ocrs/resolve/main/text-detection-ssfbcj81.rten",
-    "https://hf-mirror.com/robertknight/ocrs/resolve/main/text-detection-ssfbcj81.rten",
-];
-const OCR_LATIN_REC_URLS: &[&str] = &[
-    "https://huggingface.co/monkt/paddleocr-onnx/resolve/main/languages/latin/rec.onnx",
-    "https://hf-mirror.com/monkt/paddleocr-onnx/resolve/main/languages/latin/rec.onnx",
-];
-const OCR_LATIN_DICT_URLS: &[&str] = &[
-    "https://huggingface.co/monkt/paddleocr-onnx/resolve/main/languages/latin/dict.txt",
-    "https://hf-mirror.com/monkt/paddleocr-onnx/resolve/main/languages/latin/dict.txt",
-];
-#[allow(dead_code)]
-const OCR_REC_FALLBACK_URLS: &[&str] = &[
-    "https://huggingface.co/robertknight/ocrs/resolve/main/text-rec-checkpoint-s52qdbqt.rten",
-    "https://hf-mirror.com/robertknight/ocrs/resolve/main/text-rec-checkpoint-s52qdbqt.rten",
-];
+mod packs;
+
 const MIN_MODEL_BYTES: u64 = 100_000;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -50,6 +35,7 @@ pub struct OcrStatus {
     pub recognition_size: u64,
     pub tesseract_available: bool,
     pub screen_capture_supported: bool,
+    pub packs: serde_json::Value,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -130,7 +116,8 @@ fn compute_ocr_status(base: &Path) -> OcrStatus {
 
     let det_ok = det_sz >= MIN_MODEL_BYTES;
     let latin_ok = latin_sz >= MIN_MODEL_BYTES && dict_ok;
-    let rec_ok = latin_ok || legacy_sz >= MIN_MODEL_BYTES;
+    let any_pack = packs::PACKS.iter().any(|p| packs::installed(&dir, p.id));
+    let rec_ok = latin_ok || any_pack || legacy_sz >= MIN_MODEL_BYTES;
     let rec_sz = if latin_ok { latin_sz } else { legacy_sz };
 
     let engine = if latin_ok {
@@ -146,53 +133,13 @@ fn compute_ocr_status(base: &Path) -> OcrStatus {
         detection_ready: det_ok,
         recognition_ready: rec_ok,
         latin_rec_ready: latin_ok,
-        models_ready: det_ok && rec_ok,
+        models_ready: (det_ok || any_pack) && rec_ok,
         detection_size: det_sz,
         recognition_size: rec_sz,
         tesseract_available: check_tesseract_cli(),
         screen_capture_supported: true,
+        packs: packs::list(&dir),
     }
-}
-
-fn download_from_mirrors(urls: &[&str], dst: &Path, min_bytes: u64) -> Result<u64, String> {
-    if let Some(parent) = dst.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let tmp = dst.with_extension("part");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(180)))
-        .build()
-        .into();
-
-    let mut errors = Vec::new();
-    for url in urls {
-        match agent.get(*url).header("User-Agent", "HexPad-OCR/2.6.0").call() {
-            Ok(resp) => {
-                let mut reader = resp.into_body().into_reader();
-                let mut file = std::fs::File::create(&tmp)
-                    .map_err(|e| format!("Cannot create {}: {e}", tmp.display()))?;
-                match std::io::copy(&mut reader, &mut file) {
-                    Ok(n) if n >= min_bytes => {
-                        drop(file);
-                        let _ = std::fs::remove_file(dst);
-                        std::fs::rename(&tmp, dst)
-                            .map_err(|e| format!("Cannot finalize {}: {e}", dst.display()))?;
-                        return Ok(n);
-                    }
-                    Ok(n) => {
-                        let _ = std::fs::remove_file(&tmp);
-                        errors.push(format!("{url}: response too small ({n} bytes)"));
-                    }
-                    Err(e) => {
-                        let _ = std::fs::remove_file(&tmp);
-                        errors.push(format!("{url}: stream error: {e}"));
-                    }
-                }
-            }
-            Err(e) => errors.push(format!("{url}: HTTP error: {e}")),
-        }
-    }
-    Err(format!("All OCR model mirrors failed: {}", errors.join(" | ")))
 }
 
 /* ---------- Smart Pure-Rust Image Preprocessing ---------- */
@@ -325,7 +272,7 @@ struct PpOcrLatinRec {
 impl PpOcrLatinRec {
     fn load(rec_path: &Path, dict_path: &Path) -> Result<Self, String> {
         let raw_dict = std::fs::read_to_string(dict_path)
-            .map_err(|e| format!("Cannot read latin-dict.txt: {e}"))?;
+            .map_err(|e| format!("Cannot read OCR dictionary: {e}"))?;
         let mut dict: Vec<String> = Vec::with_capacity(520);
         // Index 0 is CTC blank
         dict.push(String::new());
@@ -368,6 +315,36 @@ impl PpOcrLatinRec {
             dict,
             target_h,
         })
+    }
+
+    /// Indic PP-OCRv3 models rarely emit spaces, so split the line on wide blank gaps.
+    fn recognize_words(&self, crop: &RgbImage, gap: f32) -> Result<String, String> {
+        let (cw, ch) = crop.dimensions();
+        let ink: Vec<bool> = (0..cw).map(|x| (0..ch).any(|y| {
+            let p = crop.get_pixel(x, y);
+            (299 * p[0] as i32 + 587 * p[1] as i32 + 114 * p[2] as i32) / 1000 < 200
+        })).collect();
+        let Some(first) = ink.iter().position(|&b| b) else { return self.recognize_crop(crop) };
+        let last = ink.iter().rposition(|&b| b).unwrap_or(first);
+        let min_gap = ((ch as f32) * gap).max(4.0) as usize;
+        let mut cuts = vec![0usize];
+        let mut x = first;
+        while x <= last {
+            if !ink[x] {
+                let s0 = x;
+                while x <= last && !ink[x] { x += 1; }
+                if x - s0 >= min_gap { cuts.push((s0 + x) / 2); }
+            } else { x += 1; }
+        }
+        if cuts.len() == 1 { return self.recognize_crop(crop); }
+        cuts.push(cw as usize);
+        let mut words = Vec::new();
+        for w in cuts.windows(2) {
+            let sub = imageops::crop_imm(crop, w[0] as u32, 0, (w[1] - w[0]) as u32, ch).to_image();
+            let t = self.recognize_crop(&sub)?;
+            if !t.is_empty() { words.push(t); }
+        }
+        Ok(words.join(" "))
     }
 
     fn recognize_crop(&self, crop: &RgbImage) -> Result<String, String> {
@@ -569,7 +546,8 @@ fn crop_line_from_points(rgb: &RgbImage, pts: &[(f32, f32)]) -> Option<RgbImage>
     Some(imageops::crop_imm(rgb, x0, y0, x1 - x0, y1 - y0).to_image())
 }
 
-fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, String> {
+fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path, pack_id: &str) -> Result<OcrResult, String> {
+    let pack = packs::find(pack_id)?;
     let start = std::time::Instant::now();
     let dyn_img = image::load_from_memory(img_bytes)
         .map_err(|e| format!("Unsupported or invalid image: {e}"))?;
@@ -580,8 +558,7 @@ fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, Stri
 
     let dir = ocr_models_dir_for(base_dir);
     let det_path = dir.join("text-detection.rten");
-    let latin_rec_path = dir.join("latin-rec.onnx");
-    let latin_dict_path = dir.join("latin-dict.txt");
+    let (latin_rec_path, latin_dict_path) = packs::paths(&dir, pack.id);
     let legacy_rec_path = dir.join("text-recognition.rten");
 
     // 1. Primary: ocrs DBNet detection + PP-OCRv5 Latin ONNX recognition
@@ -594,7 +571,7 @@ fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, Stri
         if !proj_boxes.is_empty() {
             for (x0, y0, x1, y1) in proj_boxes {
                 let crop = imageops::crop_imm(&prep.rgb, x0, y0, x1 - x0, y1 - y0).to_image();
-                let t = rec.recognize_crop(&crop)?;
+                let t = if matches!(pack.id, "hindi" | "tamil" | "telugu") { rec.recognize_words(&crop, if pack.id == "hindi" { 0.11 } else { 0.16 })? } else { rec.recognize_crop(&crop)? };
                 if !t.is_empty() {
                     lines.push(t);
                 }
@@ -631,11 +608,12 @@ fn run_ocr_on_bytes(img_bytes: &[u8], base_dir: &Path) -> Result<OcrResult, Stri
             if !t.is_empty() { lines.push(t); }
         }
 
+        if pack.id == "arabic" { for l in lines.iter_mut() { *l = packs::rtl_fix(l); } }
         let line_count = lines.len();
         let text = lines.join("\n");
         let word_count = text.split_whitespace().count();
         return Ok(OcrResult {
-            engine_used: "PP-OCRv5 Latin + ocrs DBNet (100% offline, DE/EN + 30 Latin langs)".to_string(),
+            engine_used: format!("{} · {}", pack.version, pack.name),
             text,
             lines,
             line_count,
@@ -896,36 +874,41 @@ fn dispatch(req: HelperReq) -> Result<serde_json::Value, String> {
         }
         "download_models" => {
             let force = req.payload.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-            let dir = ocr_models_dir_for(&base);
-            let det_path = dir.join("text-detection.rten");
-            let latin_rec_path = dir.join("latin-rec.onnx");
-            let latin_dict_path = dir.join("latin-dict.txt");
-
-            if force || std::fs::metadata(&det_path).map(|m| m.len()).unwrap_or(0) < MIN_MODEL_BYTES {
-                download_from_mirrors(OCR_DET_URLS, &det_path, MIN_MODEL_BYTES)?;
-            }
-            if force || std::fs::metadata(&latin_rec_path).map(|m| m.len()).unwrap_or(0) < MIN_MODEL_BYTES {
-                download_from_mirrors(OCR_LATIN_REC_URLS, &latin_rec_path, MIN_MODEL_BYTES)?;
-            }
-            if force || std::fs::metadata(&latin_dict_path).map(|m| m.len()).unwrap_or(0) < 100 {
-                download_from_mirrors(OCR_LATIN_DICT_URLS, &latin_dict_path, 100)?;
-            }
-            let st = compute_ocr_status(&base);
-            serde_json::to_value(st).map_err(|e| e.to_string())
+            let id = req.payload.get("pack").and_then(|v| v.as_str()).unwrap_or("latin");
+            packs::download(&ocr_models_dir_for(&base), id, force)?;
+            serde_json::to_value(compute_ocr_status(&base)).map_err(|e| e.to_string())
+        }
+        "import_pack" => {
+            let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
+            let id = packs::import(&ocr_models_dir_for(&base), Path::new(path))?;
+            Ok(serde_json::json!({ "id": id, "status": compute_ocr_status(&base) }))
+        }
+        "export_pack" => {
+            let id = req.payload.get("pack").and_then(|v| v.as_str()).ok_or("Missing pack")?;
+            let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
+            packs::export(&ocr_models_dir_for(&base), id, Path::new(path))?;
+            Ok(serde_json::json!({ "ok": true }))
+        }
+        "remove_pack" => {
+            let id = req.payload.get("pack").and_then(|v| v.as_str()).ok_or("Missing pack")?;
+            packs::remove(&ocr_models_dir_for(&base), id)?;
+            serde_json::to_value(compute_ocr_status(&base)).map_err(|e| e.to_string())
         }
         "recognize_file" => {
             let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
+            let pack = req.payload.get("pack").and_then(|v| v.as_str()).unwrap_or("latin");
             let bytes = std::fs::read(path).map_err(|e| format!("Cannot read image {path}: {e}"))?;
-            let res = run_ocr_on_bytes(&bytes, &base)?;
+            let res = run_ocr_on_bytes(&bytes, &base, pack)?;
             serde_json::to_value(res).map_err(|e| e.to_string())
         }
         "recognize_base64" => {
             let b64 = req.payload.get("base64_data").and_then(|v| v.as_str()).ok_or("Missing base64_data")?;
+            let pack = req.payload.get("pack").and_then(|v| v.as_str()).unwrap_or("latin");
             let raw = b64.split_once(',').map(|(_, b)| b).unwrap_or(b64);
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(raw.trim())
                 .map_err(|e| format!("Invalid base64 image data: {e}"))?;
-            let res = run_ocr_on_bytes(&bytes, &base)?;
+            let res = run_ocr_on_bytes(&bytes, &base, pack)?;
             serde_json::to_value(res).map_err(|e| e.to_string())
         }
         "capture_screen" => {
@@ -980,6 +963,19 @@ mod tests {
         let p = prep.rgb.get_pixel(prep.rgb.width() / 2, prep.rgb.height() / 2);
         assert!(p[0] > 200);
 
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn packs_registry_and_rtl() {
+        assert!(packs::PACKS.len() >= 10);
+        assert!(packs::find("nope").is_err());
+        assert_eq!(packs::rtl_fix("اب 12"), "12 با");
+        let tmp = std::env::temp_dir().join(format!("hexpad-ocr-packs-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let bad = tmp.join("bad.zip");
+        std::fs::write(&bad, b"nope").unwrap();
+        assert!(packs::import(&tmp, &bad).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

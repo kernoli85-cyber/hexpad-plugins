@@ -58,13 +58,77 @@ fn pdf_info_string(doc: &lopdf::Document, key: &[u8]) -> String {
     }
 }
 
+fn inherited_attr(doc: &lopdf::Document, page_id: lopdf::ObjectId, key: &[u8]) -> Option<lopdf::Object> {
+    let mut cur = page_id;
+    for _ in 0..64 {
+        let d = doc.get_dictionary(cur).ok()?;
+        if let Ok(o) = d.get(key) {
+            return Some(o.clone());
+        }
+        cur = d.get(b"Parent").ok()?.as_reference().ok()?;
+    }
+    None
+}
+
 fn get_page_rotation(doc: &lopdf::Document, page_id: lopdf::ObjectId) -> i64 {
-    doc.get_dictionary(page_id)
-        .ok()
-        .and_then(|d| d.get(b"Rotate").ok())
-        .and_then(|o| o.as_i64().ok())
+    inherited_attr(doc, page_id, b"Rotate")
+        .and_then(|o| match o {
+            lopdf::Object::Reference(r) => doc.get_object(r).ok().and_then(|x| x.as_i64().ok()),
+            other => other.as_i64().ok(),
+        })
         .unwrap_or(0)
         .rem_euclid(360)
+}
+
+/// Rebuild the page tree from an ordered list of (source page, extra rotation).
+/// Covers reorder, duplicate, delete, extract and per-page rotation in one pass.
+pub fn compose_pages_bytes(bytes: &[u8], plan: &[(u32, i64)]) -> Result<Vec<u8>, String> {
+    if plan.is_empty() {
+        return Err("A PDF needs at least one page".to_string());
+    }
+    let mut doc = lopdf::Document::load_mem(bytes).map_err(|e| format!("Failed to load PDF: {e}"))?;
+    let page_map = doc.get_pages();
+    let root = doc.catalog().map_err(|e| format!("Missing catalog: {e}"))?
+        .get(b"Pages").and_then(|o| o.as_reference()).map_err(|e| format!("Missing Pages root: {e}"))?;
+    let mut prepared: BTreeMap<u32, (lopdf::ObjectId, lopdf::Dictionary, i64)> = BTreeMap::new();
+    for (&num, &id) in &page_map {
+        let mut d = doc.get_dictionary(id).map_err(|e| format!("Bad page: {e}"))?.clone();
+        for key in [&b"Resources"[..], b"MediaBox", b"CropBox"] {
+            if !d.has(key) {
+                if let Some(v) = inherited_attr(&doc, id, key) { d.set(key.to_vec(), v); }
+            }
+        }
+        let rot = get_page_rotation(&doc, id);
+        d.set("Parent", root);
+        prepared.insert(num, (id, d, rot));
+    }
+    let mut used = HashSet::new();
+    let mut kids = Vec::with_capacity(plan.len());
+    for &(num, extra) in plan {
+        let (id, d, rot) = prepared.get(&num).ok_or_else(|| format!("Page {num} is out of range"))?.clone();
+        let mut d = d;
+        d.set("Rotate", lopdf::Object::Integer((rot + extra).rem_euclid(360)));
+        let target = if used.insert(num) {
+            doc.objects.insert(id, lopdf::Object::Dictionary(d));
+            id
+        } else {
+            d.remove(b"Annots");
+            doc.add_object(d)
+        };
+        kids.push(lopdf::Object::Reference(target));
+    }
+    let count = kids.len() as i64;
+    let r = doc.get_dictionary_mut(root).map_err(|e| format!("Bad Pages root: {e}"))?;
+    r.set("Kids", kids);
+    r.set("Count", count);
+    r.remove(b"Rotate");
+    for (num, (id, _, _)) in &prepared {
+        if !used.contains(num) { doc.objects.remove(id); }
+    }
+    doc.prune_objects();
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(|e| format!("Failed to save PDF: {e}"))?;
+    Ok(out)
 }
 
 pub fn extract_pdf_bytes(bytes: &[u8], path: &str, name: &str) -> Result<PdfDocument, String> {
@@ -466,6 +530,43 @@ fn dispatch(req: HelperReq) -> Result<serde_json::Value, String> {
             std::fs::write(out_path, &out_bytes).map_err(|e| format!("Cannot write {out_path}: {e}"))?;
             Ok(serde_json::json!({ "bytes": out_bytes.len(), "out_path": out_path }))
         }
+        "compose_mem" => {
+            let b64 = req.payload.get("pdf_base64").and_then(|v| v.as_str()).ok_or("Missing pdf_base64")?;
+            let path = req.payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            let name = req.payload.get("name").and_then(|v| v.as_str()).unwrap_or("document.pdf");
+            let plan: Vec<(u32, i64)> = serde_json::from_value(req.payload.get("plan").cloned().unwrap_or_default())
+                .map_err(|e| format!("Invalid plan: {e}"))?;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+            let out = compose_pages_bytes(&bytes, &plan)?;
+            serde_json::to_value(extract_pdf_bytes(&out, path, name)?).map_err(|e| e.to_string())
+        }
+        "write_mem" => {
+            let b64 = req.payload.get("pdf_base64").and_then(|v| v.as_str()).ok_or("Missing pdf_base64")?;
+            let out_path = req.payload.get("out_path").and_then(|v| v.as_str()).ok_or("Missing out_path")?;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+            std::fs::write(out_path, &bytes).map_err(|e| format!("Cannot write {out_path}: {e}"))?;
+            Ok(serde_json::json!({ "bytes": bytes.len(), "out_path": out_path }))
+        }
+        "merge_mem" => {
+            let b64 = req.payload.get("pdf_base64").and_then(|v| v.as_str()).ok_or("Missing pdf_base64")?;
+            let other = req.payload.get("other").and_then(|v| v.as_str()).ok_or("Missing other")?;
+            let path = req.payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            let name = req.payload.get("name").and_then(|v| v.as_str()).unwrap_or("document.pdf");
+            let a = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+            let b = std::fs::read(other).map_err(|e| format!("Cannot read {other}: {e}"))?;
+            let out = merge_pdf_bytes(&[a, b])?;
+            serde_json::to_value(extract_pdf_bytes(&out, path, name)?).map_err(|e| e.to_string())
+        }
+        "compose_pages" => {
+            let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
+            let out_path = req.payload.get("out_path").and_then(|v| v.as_str()).ok_or("Missing out_path")?;
+            let plan: Vec<(u32, i64)> = serde_json::from_value(req.payload.get("plan").cloned().unwrap_or_default())
+                .map_err(|e| format!("Invalid plan: {e}"))?;
+            let bytes = std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?;
+            let out_bytes = compose_pages_bytes(&bytes, &plan)?;
+            std::fs::write(out_path, &out_bytes).map_err(|e| format!("Cannot write {out_path}: {e}"))?;
+            Ok(serde_json::json!({ "bytes": out_bytes.len(), "pages": plan.len(), "out_path": out_path }))
+        }
         "merge_pdfs" => {
             let out_path = req.payload.get("out_path").and_then(|v| v.as_str()).ok_or("Missing out_path")?;
             let paths: Vec<String> = req
@@ -531,6 +632,18 @@ mod tests {
         let merged = merge_pdf_bytes(&[bytes.clone(), extracted]).expect("merge_pdfs");
         let m_doc = extract_pdf_bytes(&merged, "merged.pdf", "merged.pdf").expect("re-parse merged");
         assert_eq!(m_doc.page_count, 5);
+    }
+
+    #[test]
+    fn pdf_compose_pages_reorders_and_rotates() {
+        let bytes = build_simple_pdf_bytes("T", "Alpha\x0cBeta\x0cGamma").unwrap();
+        let out = compose_pages_bytes(&bytes, &[(3, 90), (1, 0), (3, 180)]).unwrap();
+        let d = extract_pdf_bytes(&out, "o.pdf", "o.pdf").unwrap();
+        assert_eq!(d.page_count, 3);
+        assert!(d.pages[0].text.contains("Gamma"));
+        assert!(d.pages[1].text.contains("Alpha"));
+        assert_eq!((d.pages[0].rotation, d.pages[1].rotation, d.pages[2].rotation), (90, 0, 180));
+        assert!(compose_pages_bytes(&bytes, &[]).is_err());
     }
 
     #[test]

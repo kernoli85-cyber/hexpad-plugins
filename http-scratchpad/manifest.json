@@ -1,17 +1,18 @@
 {
   "id": "http-scratchpad",
   "name": "HTTP / REST Scratchpad (.http)",
-  "version": "2.6.4",
+  "version": "2.8.0",
   "kind": "native",
   "mode": "dock",
   "category": "Developer",
   "icon": "🌐",
-  "description": "Send HTTP/REST requests from docked UI or .http files with status badges, timing, headers & JSON pretty-print.",
+  "description": "HTTP/REST client with headers, variables, saved requests, history and .http and cURL import/export.",
   "extensions": [
     "http",
     "rest"
   ],
   "entry": "plugin.js",
   "helper": "hexpad-plugin-http.exe",
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

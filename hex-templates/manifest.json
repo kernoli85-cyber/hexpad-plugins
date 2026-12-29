@@ -1,14 +1,15 @@
 {
   "id": "hex-templates",
   "name": "Hex Structure Templates",
-  "version": "2.6.4",
+  "version": "3.0.0",
   "kind": "js",
   "mode": "dock",
   "category": "Binary",
   "icon": "🧬",
-  "description": "Auto-detects PNG, ZIP, PDF, SQLite, ELF, PE, GIF & JPEG binary headers and highlights clicked fields in Hex View.",
+  "description": "Inspect binary file structures with 18 built-in templates and create, edit, import and export your own.",
   "extensions": [],
   "entry": "plugin.js",
   "helper": null,
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

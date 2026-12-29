@@ -1,0 +1,15 @@
+{
+  "id": "diff-compare",
+  "name": "Diff & Compare",
+  "version": "1.0.0",
+  "kind": "js",
+  "mode": "dock",
+  "category": "Text",
+  "icon": "±",
+  "description": "Compare two open tabs or files line by line and export a unified diff.",
+  "extensions": [],
+  "entry": "plugin.js",
+  "helper": null,
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
+}

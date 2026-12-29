@@ -1,0 +1,15 @@
+{
+  "id": "hash-encoding",
+  "name": "Hash & Encoding",
+  "version": "1.0.0",
+  "kind": "js",
+  "mode": "dock",
+  "category": "Developer",
+  "icon": "#",
+  "description": "Hashes and HMAC, encoding and decoding, JWT decoding, password generation and timestamp conversion.",
+  "extensions": [],
+  "entry": "plugin.js",
+  "helper": null,
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
+}

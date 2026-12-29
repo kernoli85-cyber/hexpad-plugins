@@ -1,19 +1,21 @@
 {
   "id": "sqlite-browser",
   "name": "SQLite Browser (.db / .sqlite)",
-  "version": "2.6.4",
+  "version": "3.0.0",
   "kind": "native",
   "mode": "tab",
   "category": "Database",
   "icon": "🗄️",
-  "description": "Browse SQLite tables, views & indexes in a native tab, run read-only SELECT queries, and export CSV/JSON.",
+  "description": "Create, browse and edit SQLite databases with inline row editing, SQL console, import/export and optional password encryption.",
   "extensions": [
     "db",
     "sqlite",
     "sqlite3",
-    "db3"
+    "db3",
+    "hxdb"
   ],
   "entry": "plugin.js",
   "helper": "hexpad-plugin-sqlite.exe",
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

@@ -2,99 +2,99 @@
   {
     "id": "regex-lab",
     "name": "Regex Lab",
-    "version": "2.6.4",
+    "version": "2.8.0",
     "kind": "js",
     "mode": "dock",
     "category": "Developer",
     "icon": "🔎",
-    "description": "Interactive live regular expression tester, match inspector & replace preview docked beside your editor.",
+    "description": "Live regex tester with presets, saved patterns, match highlighting, replace preview and a cheat sheet.",
     "extensions": [],
     "entry": "plugin.js",
     "helper": null,
-    "size_kb": 4
+    "size_kb": 44
   },
   {
     "id": "format-converter",
     "name": "Format Converter",
-    "version": "2.6.4",
+    "version": "3.0.0",
     "kind": "js",
     "mode": "dock",
     "category": "Data",
     "icon": "⇄",
-    "description": "Convert JSON, YAML, TOML, INI, XML, Base64 & URL-encoded payloads offline right from a docked panel.",
+    "description": "Two-way conversion between JSON, YAML, TOML, XML, INI, CSV, TSV, Properties and NDJSON, plus Base64, URL and Hex.",
     "extensions": [],
     "entry": "plugin.js",
     "helper": null,
-    "size_kb": 5
+    "size_kb": 56
   },
   {
     "id": "csv-tools",
     "name": "CSV Power-Tools",
-    "version": "2.6.4",
+    "version": "2.8.0",
     "kind": "js",
     "mode": "dock",
     "category": "Data",
     "icon": "▦",
-    "description": "Inspect CSV columns, filter rows, sort, deduplicate, transpose and convert CSV to Markdown or JSON.",
+    "description": "Inspect, sort, filter, clean and reshape CSV data and export it to JSON, Markdown, HTML or SQL.",
     "extensions": [],
     "entry": "plugin.js",
     "helper": null,
-    "size_kb": 5
+    "size_kb": 40
   },
   {
     "id": "text-toolbox",
     "name": "Text Toolbox",
-    "version": "2.6.4",
+    "version": "2.8.0",
     "kind": "js",
     "mode": "dock",
     "category": "Text",
     "icon": "✂",
-    "description": "One-click text transforms: sort/dedupe lines, case conversions, UUID generator, JWT decoder & line stats.",
+    "description": "Over 30 text transforms for lines, case and cleanup, plus prefix/suffix, line filters, wrapping and inserts.",
     "extensions": [],
     "entry": "plugin.js",
     "helper": null,
-    "size_kb": 4
+    "size_kb": 48
   },
   {
     "id": "markdown-toc",
     "name": "Markdown Live-TOC & Diagrams",
-    "version": "2.6.4",
+    "version": "2.8.0",
     "kind": "js",
     "mode": "dock",
     "category": "Writing",
     "icon": "📑",
-    "description": "Live clickable heading outline, word/reading-time stats, and offline Mermaid flowchart/sequence SVG preview.",
+    "description": "Clickable Markdown outline with TOC insertion, task list, link overview, table tools and offline Mermaid diagrams.",
     "extensions": [
       "md",
       "markdown"
     ],
     "entry": "plugin.js",
     "helper": null,
-    "size_kb": 8
+    "size_kb": 44
   },
   {
     "id": "hex-templates",
     "name": "Hex Structure Templates",
-    "version": "2.6.4",
+    "version": "3.0.0",
     "kind": "js",
     "mode": "dock",
     "category": "Binary",
     "icon": "🧬",
-    "description": "Auto-detects PNG, ZIP, PDF, SQLite, ELF, PE, GIF & JPEG binary headers and highlights clicked fields in Hex View.",
+    "description": "Inspect binary file structures with 18 built-in templates and create, edit, import and export your own.",
     "extensions": [],
     "entry": "plugin.js",
     "helper": null,
-    "size_kb": 8
+    "size_kb": 56
   },
   {
     "id": "office-studio",
     "name": "Office Studio (.xlsx / .docx)",
-    "version": "2.6.4",
+    "version": "2.6.5",
     "kind": "native",
     "mode": "tab",
     "category": "Documents",
     "icon": "📄",
-    "description": "WYSIWYG Word (.docx) editor with formatting & tables and Excel (.xlsx) multi-sheet spreadsheet with live formula engine, sorting, filtering & lossless OOXML save.",
+    "description": "WYSIWYG Word (.docx) editor and multi-sheet Excel (.xlsx) spreadsheet with a live formula engine.",
     "extensions": [
       "xlsx",
       "docx"
@@ -106,12 +106,12 @@
   {
     "id": "pdf-studio",
     "name": "PDF Studio (.pdf)",
-    "version": "2.6.4",
+    "version": "2.8.0",
     "kind": "native",
     "mode": "tab",
     "category": "Documents",
     "icon": "📕",
-    "description": "Visual High-DPI PDF viewer & toolkit: canvas rendering, thumbnails, full-text search, zoom/rotate, text extraction, and page operations (extract, delete, rotate, merge).",
+    "description": "PDF viewer and page toolkit with multi-page selection, per-page rotation, reordering, extraction, splitting and merging.",
     "extensions": [
       "pdf"
     ],
@@ -122,12 +122,12 @@
   {
     "id": "local-ocr",
     "name": "Local Offline OCR",
-    "version": "2.6.4",
+    "version": "2.8.0",
     "kind": "native",
     "mode": "dock",
     "category": "Documents",
     "icon": "👁",
-    "description": "100% offline PP-OCRv5 Latin neural OCR (32 languages incl. DE/EN umlauts, auto Dark-Mode inversion) + RAM-only Screen Snipping.",
+    "description": "Offline neural OCR with optional language packs for many scripts and RAM-only screen snipping.",
     "extensions": [],
     "entry": "plugin.js",
     "helper": "hexpad-plugin-ocr.exe",
@@ -136,17 +136,18 @@
   {
     "id": "sqlite-browser",
     "name": "SQLite Browser (.db / .sqlite)",
-    "version": "2.6.4",
+    "version": "3.0.0",
     "kind": "native",
     "mode": "tab",
     "category": "Database",
     "icon": "🗄️",
-    "description": "Browse SQLite tables, views & indexes in a native tab, run read-only SELECT queries, and export CSV/JSON.",
+    "description": "Create, browse and edit SQLite databases with inline row editing, SQL console, import/export and optional password encryption.",
     "extensions": [
       "db",
       "sqlite",
       "sqlite3",
-      "db3"
+      "db3",
+      "hxdb"
     ],
     "entry": "plugin.js",
     "helper": "hexpad-plugin-sqlite.exe",
@@ -155,12 +156,12 @@
   {
     "id": "archive-inspector",
     "name": "Archive Inspector (.zip / .tar.gz)",
-    "version": "2.6.4",
+    "version": "2.7.0",
     "kind": "native",
     "mode": "tab",
     "category": "Binary",
     "icon": "📦",
-    "description": "Browse ZIP, TAR and TAR.GZ archives in a native tab and open any inner text or binary file in one click.",
+    "description": "Browse ZIP, TAR and TAR.GZ archives, preview files and extract them safely.",
     "extensions": [
       "zip",
       "tar",
@@ -174,12 +175,12 @@
   {
     "id": "http-scratchpad",
     "name": "HTTP / REST Scratchpad (.http)",
-    "version": "2.6.4",
+    "version": "2.8.0",
     "kind": "native",
     "mode": "dock",
     "category": "Developer",
     "icon": "🌐",
-    "description": "Send HTTP/REST requests from docked UI or .http files with status badges, timing, headers & JSON pretty-print.",
+    "description": "HTTP/REST client with headers, variables, saved requests, history and .http and cURL import/export.",
     "extensions": [
       "http",
       "rest"
@@ -187,5 +188,47 @@
     "entry": "plugin.js",
     "helper": "hexpad-plugin-http.exe",
     "size_kb": 1200
+  },
+  {
+    "id": "hash-encoding",
+    "name": "Hash & Encoding",
+    "version": "1.0.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Developer",
+    "icon": "#",
+    "description": "Hashes and HMAC, encoding and decoding, JWT decoding, password generation and timestamp conversion.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 48
+  },
+  {
+    "id": "data-tree",
+    "name": "Data Tree",
+    "version": "1.0.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Data",
+    "icon": "🌳",
+    "description": "Explore JSON, XML and NDJSON as a collapsible tree with search and path queries.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 40
+  },
+  {
+    "id": "diff-compare",
+    "name": "Diff & Compare",
+    "version": "1.0.0",
+    "kind": "js",
+    "mode": "dock",
+    "category": "Text",
+    "icon": "±",
+    "description": "Compare two open tabs or files line by line and export a unified diff.",
+    "extensions": [],
+    "entry": "plugin.js",
+    "helper": null,
+    "size_kb": 40
   }
 ]

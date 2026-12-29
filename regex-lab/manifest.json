@@ -1,14 +1,15 @@
 {
   "id": "regex-lab",
   "name": "Regex Lab",
-  "version": "2.6.4",
+  "version": "2.8.0",
   "kind": "js",
   "mode": "dock",
   "category": "Developer",
   "icon": "🔎",
-  "description": "Interactive live regular expression tester, match inspector & replace preview docked beside your editor.",
+  "description": "Live regex tester with presets, saved patterns, match highlighting, replace preview and a cheat sheet.",
   "extensions": [],
   "entry": "plugin.js",
   "helper": null,
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

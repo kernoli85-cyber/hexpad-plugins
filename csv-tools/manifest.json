@@ -1,14 +1,15 @@
 {
   "id": "csv-tools",
   "name": "CSV Power-Tools",
-  "version": "2.6.4",
+  "version": "2.8.0",
   "kind": "js",
   "mode": "dock",
   "category": "Data",
   "icon": "▦",
-  "description": "Inspect CSV columns, filter rows, sort, deduplicate, transpose and convert CSV to Markdown or JSON.",
+  "description": "Inspect, sort, filter, clean and reshape CSV data and export it to JSON, Markdown, HTML or SQL.",
   "extensions": [],
   "entry": "plugin.js",
   "helper": null,
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

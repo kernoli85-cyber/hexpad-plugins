@@ -1,17 +1,18 @@
 {
   "id": "office-studio",
   "name": "Office Studio (.xlsx / .docx)",
-  "version": "2.6.4",
+  "version": "2.6.5",
   "kind": "native",
   "mode": "tab",
   "category": "Documents",
   "icon": "📄",
-  "description": "Full WYSIWYG Word (.docx) editor with formatting & tables and Excel (.xlsx) multi-sheet spreadsheet with live formula engine, sorting, filtering & lossless OOXML save.",
+  "description": "WYSIWYG Word (.docx) editor and multi-sheet Excel (.xlsx) spreadsheet with a live formula engine.",
   "extensions": [
     "xlsx",
     "docx"
   ],
   "entry": "plugin.js",
   "helper": "hexpad-plugin-office.exe",
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

@@ -1,16 +1,17 @@
 {
   "id": "pdf-studio",
   "name": "PDF Studio (.pdf)",
-  "version": "2.6.4",
+  "version": "2.8.0",
   "kind": "native",
   "mode": "tab",
   "category": "Documents",
   "icon": "📕",
-  "description": "Visual High-DPI PDF viewer & toolkit: canvas rendering, thumbnails, full-text search, zoom/rotate, text extraction, and page operations (extract, delete, rotate, merge).",
+  "description": "PDF viewer and page toolkit with multi-page selection, per-page rotation, reordering, extraction, splitting and merging.",
   "extensions": [
     "pdf"
   ],
   "entry": "plugin.js",
   "helper": "hexpad-plugin-pdf.exe",
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

@@ -252,6 +252,59 @@ pub fn read_archive_entry_file(
     })
 }
 
+fn safe_join(dest: &Path, entry: &str) -> Option<std::path::PathBuf> {
+    let mut out = dest.to_path_buf();
+    let mut any = false;
+    for part in entry.replace('\\', "/").split('/') {
+        if part.is_empty() || part == "." { continue; }
+        if part == ".." || part.contains(':') { return None; }
+        out.push(part);
+        any = true;
+    }
+    any.then_some(out)
+}
+
+/// Extract all (or selected) entries into dest, refusing path traversal and never overwriting.
+pub fn extract_archive(path: &str, dest: &str, only: &[String]) -> Result<usize, String> {
+    let dest = Path::new(dest);
+    fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    let wanted = |n: &str| only.is_empty() || only.iter().any(|o| o == n);
+    let mut count = 0usize;
+    let mut write = |name: &str, r: &mut dyn Read| -> Result<(), String> {
+        if !wanted(name) { return Ok(()); }
+        let Some(out) = safe_join(dest, name) else { return Ok(()); };
+        if out.exists() { return Ok(()); }
+        if let Some(p) = out.parent() { fs::create_dir_all(p).map_err(|e| e.to_string())?; }
+        let mut f = File::create(&out).map_err(|e| e.to_string())?;
+        std::io::copy(r, &mut f).map_err(|e| e.to_string())?;
+        count += 1;
+        Ok(())
+    };
+    let f = File::open(path).map_err(|e| format!("Failed to open archive: {e}"))?;
+    match detect_archive_format(path) {
+        "ZIP" => {
+            let mut z = zip::ZipArchive::new(f).map_err(|e| format!("Invalid ZIP archive: {e}"))?;
+            for i in 0..z.len() {
+                let mut e = z.by_index(i).map_err(|e| e.to_string())?;
+                if e.is_dir() { continue; }
+                let n = e.name().map_err(|e| e.to_string())?.to_string();
+                write(&n, &mut e)?;
+            }
+        }
+        fmt => {
+            let r: Box<dyn Read> = if fmt == "TAR.GZ" { Box::new(GzDecoder::new(f)) } else { Box::new(f) };
+            let mut ar = tar::Archive::new(r);
+            for it in ar.entries().map_err(|e| e.to_string())? {
+                let mut e = it.map_err(|e| e.to_string())?;
+                if !e.header().entry_type().is_file() { continue; }
+                let n = e.path().map(|x| x.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+                write(&n, &mut e)?;
+            }
+        }
+    }
+    Ok(count)
+}
+
 #[derive(Deserialize)]
 struct HelperReq {
     action: String,
@@ -302,6 +355,12 @@ fn dispatch(req: HelperReq) -> Result<serde_json::Value, String> {
             let res = read_archive_entry_file(path, entry_path, max_bytes)?;
             serde_json::to_value(res).map_err(|e| e.to_string())
         }
+        "extract" => {
+            let path = req.payload.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
+            let dest = req.payload.get("dest").and_then(|v| v.as_str()).ok_or("Missing dest")?;
+            let only: Vec<String> = req.payload.get("entries").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+            Ok(serde_json::json!({ "count": extract_archive(path, dest, &only)? }))
+        }
         other => Err(format!("Unknown archive action: {other}")),
     }
 }
@@ -314,6 +373,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extract_rejects_traversal() {
+        let d = Path::new("out");
+        assert!(safe_join(d, "../x").is_none());
+        assert!(safe_join(d, "C:/x").is_none());
+        assert_eq!(safe_join(d, "/a/b.txt"), Some(d.join("a").join("b.txt")));
+    }
     use std::io::Write;
 
     #[test]

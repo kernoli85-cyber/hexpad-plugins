@@ -1,14 +1,15 @@
 {
   "id": "text-toolbox",
   "name": "Text Toolbox",
-  "version": "2.6.4",
+  "version": "2.8.0",
   "kind": "js",
   "mode": "dock",
   "category": "Text",
   "icon": "✂",
-  "description": "One-click text transforms: sort/dedupe lines, case conversions, UUID generator, JWT decoder & line stats.",
+  "description": "Over 30 text transforms for lines, case and cleanup, plus prefix/suffix, line filters, wrapping and inserts.",
   "extensions": [],
   "entry": "plugin.js",
   "helper": null,
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

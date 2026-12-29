@@ -1,12 +1,12 @@
 {
   "id": "archive-inspector",
   "name": "Archive Inspector (.zip / .tar.gz)",
-  "version": "2.6.4",
+  "version": "2.7.0",
   "kind": "native",
   "mode": "tab",
   "category": "Binary",
   "icon": "📦",
-  "description": "Browse ZIP, TAR and TAR.GZ archives in a native tab and open any inner text or binary file in one click.",
+  "description": "Browse ZIP, TAR and TAR.GZ archives, preview files and extract them safely.",
   "extensions": [
     "zip",
     "tar",
@@ -15,5 +15,6 @@
   ],
   "entry": "plugin.js",
   "helper": "hexpad-plugin-archive.exe",
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

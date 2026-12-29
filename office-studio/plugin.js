@@ -731,7 +731,7 @@ function evalFormulaExpr(wb, activeSheet, expr, visiting) {
 /* ---------- 1. EXCEL (.xlsx) SPREADSHEET VIEW (v2.6.2 Overhaul) ---------- */
 api.registerView({
   id: "office-xlsx",
-  name: "Excel Spreadsheet (.xlsx)",
+  title: "Excel Spreadsheet (.xlsx)",
   badge: "XLSX",
   extensions: ["xlsx"],
   render(host, doc, ctx) {
@@ -812,10 +812,10 @@ api.registerView({
             <span class="ox-stats" id="ox-stats"></span>
           </div>
           <div class="ox-grid-scroll" id="ox-scroll" tabindex="0">
-            <table class="ox-grid" id="ox-table"></table>
+            <table class="ox-grid" id="ox-table" data-no-i18n></table>
           </div>
           <div class="ox-sheets" id="ox-sheets">
-            ${wb.sheets.map((s, i) => `<button type="button" class="ox-stab ${i === activeIdx ? "active" : ""}" data-si="${i}"><span>${api.esc(s.name)}</span>${wb.sheets.length > 1 ? `<span class="ox-stab-x" data-del-si="${i}" title="Delete sheet">✕</span>` : ""}</button>`).join("")}
+            ${wb.sheets.map((s, i) => `<button type="button" class="ox-stab ${i === activeIdx ? "active" : ""}" data-si="${i}"><span>${api.esc(s.name)}</span>${wb.sheets.length > 1 ? `<span class="ox-stab-x" data-del-si="${i}" title="${api.t("Delete sheet")}">✕</span>` : ""}</button>`).join("")}
             <button type="button" class="v220-btn" id="ox-add-sheet">+ ${api.t("Sheet")}</button>
           </div>
         </div>
@@ -943,10 +943,10 @@ api.registerView({
           }
         }
         if (!isSingle && totalCount > 0) {
-          const parts = ["Count: " + totalCount];
+          const parts = [api.t("Count") + ": " + totalCount];
           if (numCount > 0) {
-            parts.push("Sum: " + formatFormulaVal(numSum));
-            parts.push("Avg: " + formatFormulaVal(numSum / numCount));
+            parts.push(api.t("Sum") + ": " + formatFormulaVal(numSum));
+            parts.push(api.t("Avg") + ": " + formatFormulaVal(numSum / numCount));
           }
           statsEl.textContent = parts.join(" · ");
         } else {
@@ -1332,7 +1332,7 @@ api.registerView({
 
       // File I/O
       host.querySelector("#ox-open")?.addEventListener("click", async () => {
-        const p = await api.pickFile("Open Excel Workbook", [["Excel Workbook", ["xlsx"]]]);
+        const p = await api.pickFile(api.t("Open Excel Workbook"), [[api.t("Excel Workbook"), ["xlsx"]]]);
         if (!p) return;
         try {
           wb = await api.invokeHelper("open_xlsx", { path: p });
@@ -1341,7 +1341,7 @@ api.registerView({
         } catch (e) { ctx.toast(String(e), "error"); }
       });
       host.querySelector("#ox-save")?.addEventListener("click", async () => {
-        const p = await api.pickFile("Save Excel Workbook", [["Excel Workbook", ["xlsx"]]], true, wb.name || "Workbook.xlsx");
+        const p = await api.pickFile(api.t("Save Excel Workbook"), [[api.t("Excel Workbook"), ["xlsx"]]], true, wb.name || "Workbook.xlsx");
         if (!p) return;
         try {
           if (editing) commitEdit(false);
@@ -1352,7 +1352,7 @@ api.registerView({
             styles: s.styles || {},
           }));
           await api.invokeHelper("save_xlsx", { path: p, sheets: payloadSheets });
-          ctx.toast("Saved " + p, "ok");
+          ctx.toast(api.t("Saved") + ": " + p, "ok");
         } catch (e) { ctx.toast(String(e), "error"); }
       });
       host.querySelector("#ox-csv")?.addEventListener("click", () => {
@@ -1367,6 +1367,7 @@ api.registerView({
       updateSelectionUI();
     };
     draw();
+    const offLang = api.onLanguageChanged?.(() => { if (!host.isConnected) { offLang?.(); return; } if (editing) return; draw(); });
   }
 });
 
@@ -1487,8 +1488,8 @@ api.registerView({
       path: doc.path || "",
       name: doc.name || "Document.docx",
       blocks: [
-        { kind: "heading1", align: "left", runs: [{ text: "Untitled Document", bold: true, italic: false, underline: false, strike: false }], rows: [] },
-        { kind: "paragraph", align: "left", runs: [{ text: "Start writing with full formatting, lists and tables — saves natively as .docx.", bold: false, italic: false, underline: false, strike: false }], rows: [] },
+        { kind: "heading1", align: "left", runs: [{ text: api.t("Untitled Document"), bold: true, italic: false, underline: false, strike: false }], rows: [] },
+        { kind: "paragraph", align: "left", runs: [{ text: api.t("Start writing with full formatting, lists and tables — saves natively as .docx."), bold: false, italic: false, underline: false, strike: false }], rows: [] },
       ],
       text: "",
       paragraphs: 2,
@@ -1520,17 +1521,17 @@ api.registerView({
             <button type="button" class="v220-btn" data-cmd="underline"><u>U</u></button>
             <button type="button" class="v220-btn" data-cmd="strikeThrough"><s>S</s></button>
             <span class="ox-sep"></span>
-            <button type="button" class="v220-btn" data-cmd="insertUnorderedList" title="Bullet List">${api.t("• List")}</button>
-            <button type="button" class="v220-btn" data-cmd="insertOrderedList" title="Numbered List">${api.t("1. List")}</button>
-            <button type="button" class="v220-btn" data-cmd="justifyLeft" title="Align Left"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" style="pointer-events:none;vertical-align:-1px"><line x1="1" y1="2.5" x2="11" y2="2.5"/><line x1="1" y1="6" x2="8" y2="6"/><line x1="1" y1="9.5" x2="10" y2="9.5"/></svg></button>
-            <button type="button" class="v220-btn" data-cmd="justifyCenter" title="Align Center"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" style="pointer-events:none;vertical-align:-1px"><line x1="1" y1="2.5" x2="11" y2="2.5"/><line x1="2.5" y1="6" x2="9.5" y2="6"/><line x1="1.5" y1="9.5" x2="10.5" y2="9.5"/></svg></button>
-            <button type="button" class="v220-btn" data-cmd="justifyRight" title="Align Right"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" style="pointer-events:none;vertical-align:-1px"><line x1="1" y1="2.5" x2="11" y2="2.5"/><line x1="4" y1="6" x2="11" y2="6"/><line x1="2" y1="9.5" x2="11" y2="9.5"/></svg></button>
+            <button type="button" class="v220-btn" data-cmd="insertUnorderedList" title="${api.t("Bullet List")}">${api.t("• List")}</button>
+            <button type="button" class="v220-btn" data-cmd="insertOrderedList" title="${api.t("Numbered List")}">${api.t("1. List")}</button>
+            <button type="button" class="v220-btn" data-cmd="justifyLeft" title="${api.t("Align Left")}"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" style="pointer-events:none;vertical-align:-1px"><line x1="1" y1="2.5" x2="11" y2="2.5"/><line x1="1" y1="6" x2="8" y2="6"/><line x1="1" y1="9.5" x2="10" y2="9.5"/></svg></button>
+            <button type="button" class="v220-btn" data-cmd="justifyCenter" title="${api.t("Align Center")}"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" style="pointer-events:none;vertical-align:-1px"><line x1="1" y1="2.5" x2="11" y2="2.5"/><line x1="2.5" y1="6" x2="9.5" y2="6"/><line x1="1.5" y1="9.5" x2="10.5" y2="9.5"/></svg></button>
+            <button type="button" class="v220-btn" data-cmd="justifyRight" title="${api.t("Align Right")}"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" style="pointer-events:none;vertical-align:-1px"><line x1="1" y1="2.5" x2="11" y2="2.5"/><line x1="4" y1="6" x2="11" y2="6"/><line x1="2" y1="9.5" x2="11" y2="9.5"/></svg></button>
             <span class="ox-sep"></span>
             <button type="button" class="v220-btn" id="od-tbl">${api.t("+ Table")}</button>
             <button type="button" class="v220-btn" id="od-tbl-row">${api.t("+ Row")}</button>
             <button type="button" class="v220-btn" id="od-tbl-col">${api.t("+ Col")}</button>
-            <button type="button" class="v220-btn" data-cmd="undo" title="Undo">↶</button>
-            <button type="button" class="v220-btn" data-cmd="redo" title="Redo">↷</button>
+            <button type="button" class="v220-btn" data-cmd="undo" title="${api.t("Undo")}">↶</button>
+            <button type="button" class="v220-btn" data-cmd="redo" title="${api.t("Redo")}">↷</button>
             <span class="ox-sep"></span>
             <input type="text" id="od-find" placeholder="${api.t("Find…")}" style="width:110px" />
             <button type="button" class="v220-btn" id="od-html">${api.t("HTML Tab")}</button>
@@ -1540,7 +1541,7 @@ api.registerView({
             <div id="od-paper" class="od-paper" contenteditable="true" spellcheck="true">${blocksToHtml(data.blocks)}</div>
           </div>
           <div class="od-status">
-            <span id="od-counts">0 words · 0 chars</span>
+            <span id="od-counts"></span>
             <span>${api.esc(data.path || data.name)}</span>
           </div>
         </div>
@@ -1571,7 +1572,7 @@ api.registerView({
 
       host.querySelector("#od-tbl")?.addEventListener("click", () => {
         paper.focus();
-        document.execCommand("insertHTML", false, "<table><tbody><tr><td>Header 1</td><td>Header 2</td></tr><tr><td>Value 1</td><td>Value 2</td></tr></tbody></table><p><br></p>");
+        document.execCommand("insertHTML", false, "<table><tbody><tr><td>" + api.esc(api.t("Header")) + " 1</td><td>" + api.esc(api.t("Header")) + " 2</td></tr><tr><td>" + api.esc(api.t("Value")) + " 1</td><td>" + api.esc(api.t("Value")) + " 2</td></tr></tbody></table><p><br></p>");
         updateCounts();
       });
       host.querySelector("#od-tbl-row")?.addEventListener("click", () => {
@@ -1594,18 +1595,18 @@ api.registerView({
       });
 
       host.querySelector("#od-open")?.addEventListener("click", async () => {
-        const p = await api.pickFile("Open Word Document", [["Word Document", ["docx"]]]);
+        const p = await api.pickFile(api.t("Open Word Document"), [[api.t("Word Document"), ["docx"]]]);
         if (!p) return;
         try { data = await api.invokeHelper("open_docx", { path: p }); draw(); }
         catch (e) { ctx.toast(String(e), "error"); }
       });
       host.querySelector("#od-save")?.addEventListener("click", async () => {
-        const p = await api.pickFile("Save Word Document", [["Word Document", ["docx"]]], true, data.name || "Document.docx");
+        const p = await api.pickFile(api.t("Save Word Document"), [[api.t("Word Document"), ["docx"]]], true, data.name || "Document.docx");
         if (!p) return;
         try {
           const blocks = htmlToBlocks(paper);
           await api.invokeHelper("save_docx", { path: p, blocks });
-          ctx.toast("Saved " + p, "ok");
+          ctx.toast(api.t("Saved") + ": " + p, "ok");
         } catch (e) { ctx.toast(String(e), "error"); }
       });
       host.querySelector("#od-html")?.addEventListener("click", () => {
@@ -1616,6 +1617,7 @@ api.registerView({
       });
     };
     draw();
+    const offLang = api.onLanguageChanged?.(() => { if (!host.isConnected) { offLang?.(); return; } const html = host.querySelector("#od-paper")?.innerHTML; draw(); const np = host.querySelector("#od-paper"); if (np && html != null) { np.innerHTML = html; np.dispatchEvent(new Event("input")); } });
   }
 });
 
@@ -1636,7 +1638,7 @@ api.registerCommand("Plugin: Office Studio — Word (.docx)", () => api.openPlug
 const OFFICE_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M2.5 6h11M6.5 6v8M2.5 10h11"/></svg>';
 
 async function openOfficeViaDialog() {
-  const p = await api.pickFile(api.t("Open Office Document (.docx/.xlsx)…"), [["Office Documents", ["docx", "xlsx"]]]);
+  const p = await api.pickFile(api.t("Open Office Document (.docx/.xlsx)…"), [[api.t("Office Documents"), ["docx", "xlsx"]]]);
   if (!p) {
     api.openPluginViewTab({ viewId: "office-docx", name: "Document.docx", badge: "DOCX" });
     return;

@@ -1,14 +1,15 @@
 {
   "id": "format-converter",
   "name": "Format Converter",
-  "version": "2.6.4",
+  "version": "3.0.0",
   "kind": "js",
   "mode": "dock",
   "category": "Data",
   "icon": "⇄",
-  "description": "Convert JSON, YAML, TOML, INI, XML, Base64 & URL-encoded payloads offline right from a docked panel.",
+  "description": "Two-way conversion between JSON, YAML, TOML, XML, INI, CSV, TSV, Properties and NDJSON, plus Base64, URL and Hex.",
   "extensions": [],
   "entry": "plugin.js",
   "helper": null,
-  "author": "HexPad Official"
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
 }

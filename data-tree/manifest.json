@@ -1,0 +1,15 @@
+{
+  "id": "data-tree",
+  "name": "Data Tree",
+  "version": "1.0.0",
+  "kind": "js",
+  "mode": "dock",
+  "category": "Data",
+  "icon": "🌳",
+  "description": "Explore JSON, XML and NDJSON as a collapsible tree with search and path queries.",
+  "extensions": [],
+  "entry": "plugin.js",
+  "helper": null,
+  "author": "HexPad Official",
+  "min_api": "2.7.0"
+}
